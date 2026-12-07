@@ -3,380 +3,1278 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#030208" />
+<meta name="description" content="寄给程锡娅的一场三维粒子圣诞雪。" />
+<link rel="icon" href="data:," />
+<link rel="modulepreload" href="./vendor/three.module.min.js" />
+<style>
+@font-face { font-family: 'Great Vibes'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url(./vendor/great-vibes-latin.woff2) format('woff2'); }
+</style>
 <title>致程锡娅 · 寄一场雪</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #030208; touch-action: manipulation; }
-  body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
-  .x-vignette { position: fixed; inset: 0; z-index: 1; pointer-events: none;
-    background: radial-gradient(ellipse 120% 90% at 50% 42%, transparent 55%, rgba(2, 4, 18, .38) 88%, rgba(1, 2, 10, .62) 100%); }
-  .x-ctrl { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 8px; z-index: 3; }
+  :root {
+    color-scheme: dark;
+    --night: #030208;
+    --pink-white: #fff0f7;
+    --pink: #ff96cd;
+    --rose: #f77fb4;
+    --berry: #c2437e;
+    --lilac: #d8b4fe;
+    /* Story frame: a 16:9 rectangle fitted inside the viewport. JS refines these. */
+    --sw: min(100vw, 177.7778vh);
+    --sh: calc(var(--sw) * 0.5625);
+    --sx: calc((100vw - var(--sw)) / 2);
+    --sy: calc((100vh - var(--sh)) / 2);
+    --k: 1;
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--night); }
+  body {
+    position: relative;
+    color: #fdf3f8;
+    background: radial-gradient(ellipse 115% 95% at 48% 46%, #090414 0%, #06030e 50%, #030208 100%);
+    font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #c { position: fixed; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; outline: none; }
+  #c:active { cursor: grabbing; }
+  #c:focus-visible { box-shadow: inset 0 0 0 2px rgba(255, 150, 205, .55); }
+  .x-vignette {
+    position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    background: radial-gradient(ellipse 120% 92% at 50% 45%, transparent 58%, rgba(2, 1, 8, .42) 88%, rgba(1, 0, 5, .7) 100%);
+  }
+
+  /* Controls: viewport top-right, frosted glass. */
+  .x-ctrl {
+    position: fixed; z-index: 8; display: flex; gap: 9px;
+    top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+  }
   .x-ctrl button {
-    min-height: 44px; min-width: 64px; padding: 0 16px; border-radius: 999px; font: 500 14px/1 "PingFang SC", "Songti SC", system-ui, sans-serif;
-    color: #e9f1ff; background: rgba(22, 30, 78, .55); border: 1px solid rgba(200, 220, 255, .35);
-    -webkit-backdrop-filter: blur(10px) saturate(1.3); backdrop-filter: blur(10px) saturate(1.3);
-    box-shadow: 0 4px 18px rgba(0, 0, 10, .35), inset 0 1px 0 rgba(255, 255, 255, .12);
-    cursor: pointer; letter-spacing: .05em;
-    transition: background .2s, border-color .2s, transform .15s;
+    min-width: 72px; min-height: 44px; padding: 0 16px; border-radius: 999px;
+    color: #f7efff; background: rgba(24, 18, 44, .5); border: 1px solid rgba(224, 209, 255, .28);
+    box-shadow: 0 6px 22px rgba(0, 0, 10, .34), inset 0 1px 0 rgba(255, 255, 255, .12);
+    -webkit-backdrop-filter: blur(12px) saturate(1.25); backdrop-filter: blur(12px) saturate(1.25);
+    font: 500 14px/1 "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif; letter-spacing: .05em;
+    cursor: pointer; transition: background .2s ease, border-color .2s ease, transform .15s ease;
   }
-  .x-ctrl button:hover { background: rgba(38, 47, 106, .65); }
+  .x-ctrl button:hover { background: rgba(52, 30, 76, .64); border-color: rgba(245, 216, 255, .5); }
   .x-ctrl button:active { transform: scale(.96); }
-  .x-ctrl button[aria-pressed="true"] { background: rgba(90, 30, 60, .55); border-color: rgba(255, 160, 205, .7); color: #ffe3f1; }
+  .x-ctrl button[aria-pressed="true"] { color: #ffe6f3; background: rgba(110, 36, 78, .62); border-color: rgba(255, 160, 205, .75); }
+  .x-ctrl button:focus-visible { outline: 2px solid var(--pink); outline-offset: 3px; }
+
+  /* Overlays live in story-frame coordinates: authored at a 1440 x 810 frame, scaled by --k. */
+  .x-frame-el { position: fixed; z-index: 4; pointer-events: none; transform-origin: 0 0; transform: scale(var(--k)); }
+
+  .x-code {
+    left: calc(var(--sx) + var(--sw) * 0.016); top: calc(var(--sy) + var(--sh) * 0.045);
+    width: 380px; padding: 10px 16px 14px 10px;
+    color: rgba(240, 222, 246, .5);
+    border-radius: 10px;
+    background: linear-gradient(160deg, rgba(26, 16, 38, .3), rgba(10, 6, 20, .08));
+    border: 1px solid rgba(219, 190, 255, .06);
+    font: 13px/2 ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    opacity: .8; transition: opacity .8s ease, border-color .8s ease;
+  }
+  .x-code.is-awake { opacity: 1; border-color: rgba(219, 190, 255, .1); }
+  .x-code-head {
+    padding: 0 0 6px 6px; margin-bottom: 9px; color: rgba(236, 220, 246, .78); letter-spacing: .04em;
+    border-bottom: 1px solid rgba(236, 220, 246, .16); opacity: 0; transition: opacity .8s ease;
+  }
+  .x-code.is-awake .x-code-head { opacity: 1; }
+  .x-code ol { margin: 0; padding: 0; list-style: none; }
+  .x-code li { position: relative; display: flex; min-height: 2em; white-space: pre; transition: color .35s ease, text-shadow .35s ease; }
+  .x-code .n { width: 2.4em; flex: none; text-align: right; padding-right: 1.1em; color: rgba(200, 180, 215, .32); }
+  .x-code .t { color: rgba(236, 214, 244, .55); }
+  .x-code li.done .t { color: rgba(240, 222, 246, .72); }
+  .x-code li.c .t { color: rgba(176, 156, 190, .55); }
+  .x-code li.active .t { color: #ffe3f2; text-shadow: 0 0 10px rgba(255, 150, 205, .45); }
+  .x-code li.active .n { color: rgba(255, 190, 225, .75); }
+  .x-code li.active::before {
+    content: ""; position: absolute; left: 0; top: .3em; bottom: .3em; width: 2px; border-radius: 1px;
+    background: var(--pink); box-shadow: 0 0 8px var(--pink);
+  }
+  .x-code .caret { display: inline-block; width: .55em; height: 1.05em; margin-left: 1px; vertical-align: -.18em; background: rgba(255, 170, 215, .85); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
   .x-greet {
-    position: fixed; z-index: 2; pointer-events: none; text-align: center; color: #fdf3f8;
-    left: 0; right: 0; bottom: 6vh; padding: 0 24px;
+    left: calc(var(--sx) + var(--sw) * 0.655); top: calc(var(--sy) + var(--sh) * 0.165);
+    width: 470px; text-align: left; color: #fdf3f8;
   }
-  .x-greet > * { opacity: 0; transform: translateY(12px); transition: opacity 1.6s ease, transform 1.6s ease; }
-  .x-greet.show > * { opacity: 1; transform: none; }
-  .x-greet.show .en { transition-delay: .1s; }
-  .x-greet.show .rule { transition-delay: .8s; }
-  .x-greet.show .to { transition-delay: 1.4s; }
-  .x-greet.show .wish { transition-delay: 2.1s; }
-  .x-greet.show .sig { transition-delay: 2.8s; }
   .x-greet .en {
-    font-family: "Snell Roundhand", "Apple Chancery", "URW Chancery L", cursive;
-    font-size: clamp(28px, 9.2vw, 76px); line-height: 1.1; margin: 0 0 10px; color: #ffe9f4; letter-spacing: .02em;
-    text-shadow: 0 0 18px rgba(255, 150, 200, .6), 0 0 46px rgba(255, 110, 175, .35);
+    position: relative; margin: 0; padding: 0 .12em 0 0; white-space: nowrap;
+    color: #ffe9f4; font-family: "Great Vibes", "Snell Roundhand", "Apple Chancery", "URW Chancery L", "Segoe Script", cursive;
+    font-size: 72px; line-height: 1.12; font-weight: 400; letter-spacing: .01em;
+    text-shadow: 0 0 16px rgba(255, 150, 200, .55), 0 0 42px rgba(255, 110, 175, .3);
+    clip-path: inset(-20% calc(100% - var(--write, 0%)) -30% -4%);
   }
-  .x-greet .rule { width: 118px; height: 1px; margin: 2px auto 16px;
-    background: linear-gradient(90deg, transparent, rgba(255, 170, 215, .9), transparent); }
-  .x-greet .zh { font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif; margin: 0; }
-  .x-greet .to { font-size: clamp(20px, 5.6vw, 28px); letter-spacing: .18em; margin-bottom: 8px; text-shadow: 0 0 14px rgba(255, 170, 215, .55); }
-  .x-greet .wish { font-size: clamp(15px, 4.2vw, 19px); color: #f6d9e8; letter-spacing: .08em; margin-bottom: 14px; }
-  .x-greet .sig { font-size: 12px; letter-spacing: .32em; color: rgba(246, 217, 232, .7); }
-  @media (min-aspect-ratio: 21/20) {
-    .x-greet { left: auto; right: 5vw; bottom: 8vh; text-align: right; max-width: 46vw; padding: 0; }
-    .x-greet .en { font-size: clamp(40px, 7vw, 92px); }
-    .x-greet .rule { margin-left: auto; margin-right: 0; }
+  .x-greet .rule {
+    width: 0; height: 1px; margin: 6px 0 18px 4px;
+    background: linear-gradient(90deg, rgba(255, 170, 215, .95), rgba(216, 180, 254, .35) 70%, transparent);
+    box-shadow: 0 0 8px rgba(255, 150, 205, .5);
+    transition: width 1s cubic-bezier(.2, .7, .2, 1);
+  }
+  .x-greet .rule.is-visible { width: 220px; }
+  /* Portrait phone (matches the 第二版 composition): greeting hugs the right edge, right-aligned. */
+  body[data-orient="portrait"] .x-greet {
+    left: auto; right: calc(100vw - var(--sx) - var(--sw) * 0.965); top: calc(var(--sy) + var(--sh) * 0.3);
+    transform-origin: 100% 0; text-align: right;
+  }
+  body[data-orient="portrait"] .x-greet .en { display: inline-block; }
+  body[data-orient="portrait"] .x-greet .rule { margin-left: auto; margin-right: 2px; background: linear-gradient(270deg, rgba(255, 170, 215, .95), rgba(216, 180, 254, .35) 70%, transparent); }
+  body[data-orient="portrait"] .x-code { top: calc(var(--sy) + var(--sh) * 0.2); }
+  .x-greet .zh { margin: 0 0 0 4px; min-height: 1.4em; font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", serif; }
+  .x-greet .to { margin-top: 14px; margin-bottom: 22px; color: #fff0f7; font-size: 32px; letter-spacing: .16em; text-shadow: 0 0 14px rgba(255, 170, 215, .45); }
+  .x-greet .wish { margin-bottom: 18px; color: #f6d9e8; font-size: 23px; letter-spacing: .09em; }
+  .x-greet .sig { color: rgba(246, 217, 232, .72); font-size: 16px; letter-spacing: .26em; }
+  .x-greet .zh span { display: inline-block; animation: charIn .5s ease both; }
+  @keyframes charIn { from { opacity: 0; transform: translateY(5px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+
+  .x-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .x-notice {
+    position: fixed; z-index: 7; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(90vw, 560px); text-align: center; color: #ffe2f0; font: 13px/1.7 "Songti SC", "Noto Serif CJK SC", serif;
+    letter-spacing: .1em; text-shadow: 0 0 16px rgba(255, 150, 205, .3); pointer-events: none; display: none;
+  }
+  .x-notice.is-visible { display: block; }
+  .x-loader { bottom: auto; top: 52%; display: block; color: rgba(246, 225, 245, .55); transition: opacity .6s ease; }
+  .x-loader.is-hidden { opacity: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .x-code .caret { animation: none; }
+    .x-greet .zh span { animation: none; }
+    .x-greet .rule { transition: none; }
   }
 </style>
 </head>
-<body>
-<canvas id="c" aria-label="一棵在雪夜里慢慢长出的圣诞树"></canvas>
-<div class="x-vignette"></div>
-<div class="x-ctrl">
-  <button id="replay" type="button">↻ 重播</button>
-  <button id="snowBtn" type="button" aria-pressed="false">雪 +</button>
+<body data-stage="loading">
+<canvas id="c" role="img" tabindex="0" aria-label="雪夜中的三维粒子圣诞树动画。拖动可微调视角，点击画面任意位置会绽放星尘烟花。"></canvas>
+<div class="x-vignette" aria-hidden="true"></div>
+
+<aside class="x-code x-frame-el" id="codePanel" aria-label="noel.js 伪代码">
+  <div class="x-code-head">noel.js</div>
+  <ol id="codeList" aria-hidden="true"></ol>
+</aside>
+
+<div class="x-ctrl" role="toolbar" aria-label="动画控制">
+  <button id="replay" type="button" aria-label="从头重播动画">↻ 重播</button>
+  <button id="snowBtn" type="button" aria-pressed="false" aria-label="加大降雪与风">雪 +</button>
 </div>
-<div class="x-greet" id="greet">
-  <p class="en">Merry Christmas</p>
-  <div class="rule"></div>
-  <p class="zh to">致 程锡娅</p>
-  <p class="zh wish">愿你的冬天有雪，也有光。</p>
-  <p class="zh sig">圣诞快乐 · 2026 · 雾晚</p>
-</div>
+
+<section class="x-greet x-frame-el" id="greet" aria-label="圣诞祝福：Merry Christmas。致 程锡娅。愿你的冬天有雪，也有光。圣诞快乐 · 2026 · 雾晚">
+  <p class="en" id="gEn" aria-hidden="true">Merry Christmas</p>
+  <div class="rule" id="gRule" aria-hidden="true"></div>
+  <p class="zh to" id="gTo" aria-hidden="true"></p>
+  <p class="zh wish" id="gWish" aria-hidden="true"></p>
+  <p class="zh sig" id="gSig" aria-hidden="true"></p>
+</section>
+
+<div class="x-notice x-loader" id="loader" role="status" aria-live="polite">正把一场雪，慢慢点亮……</div>
+<div class="x-notice" id="fallback" role="alert">3D 星尘暂时没能加载（网络或浏览器不支持 WebGL），先把祝福寄给你：Merry Christmas，愿你的冬天有雪，也有光。</div>
+
 <script>
+/* ---------- Story-frame layout + DOM timeline (no WebGL needed, also drives the fallback) ---------- */
 (function () {
-  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
-  var greet = document.getElementById('greet');
-  var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var W, H, dpr, T, strokes = [], baubles = [], glints = [], gifts = [], stars = [], snow = [], sparks = [];
-  var off = document.createElement('canvas'), octx = off.getContext('2d');
-  var drawn = 0, t0 = performance.now(), last = t0, heavy = false, burstDone = false, shown = false;
-  var GROW = 5, STAR_T = 7.2;
+  'use strict';
+  var FRAME_W = 1440;               /* overlays are authored for a 1440 x 810 story frame */
+  var ASPECT = 16 / 9;
+  var CODE = [
+    { t: '// Christmas Eve', at: 0.0, rate: 0.012, c: true },
+    { t: 'const tree = new Pine();', at: 0.22, rate: 0.014 },
+    { t: '' },
+    { t: 'const light = gift.open();', at: 0.55, rate: 0.022 },
+    { t: 'await light.spiral();', at: 1.05, rate: 0.03 },
+    { t: 'const dust = light.scatter();', at: 3.0, rate: 0.024 },
+    { t: 'await dust.gather();', at: 3.6, rate: 0.03 },
+    { t: '' },
+    { t: 'tree.formFrom(dust);', at: 4.85, rate: 0.034 },
+    { t: '' },
+    { t: 'await dust.traceRibbon();', at: 8.75, rate: 0.03 },
+    { t: 'tree.tip = heart(dust);', at: 10.1, rate: 0.026 },
+    { t: 'write("Merry Christmas");', at: 10.85, rate: 0.022 }
+  ];
+  var TEXT = {
+    to:   { s: '致 程锡娅', at: 12.55, rate: 0.11 },
+    wish: { s: '愿你的冬天有雪，也有光。', at: 13.25, rate: 0.1 },
+    sig:  { s: '圣诞快乐 · 2026 · 雾晚', at: 14.75, rate: 0.075 }
+  };
+  var T_WRITE = 11.1, T_WRITE_DUR = 1.25, T_RULE = 12.15, T_AWAKE = 4.85;
+  var T_FINAL = 17;
 
-  function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-  function ease(x) { x = clamp(x, 0, 1); return 1 - Math.pow(1 - x, 3); }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
+  var root = document.documentElement;
+  var list = document.getElementById('codeList');
+  var panel = document.getElementById('codePanel');
+  var en = document.getElementById('gEn');
+  var rule = document.getElementById('gRule');
+  var zh = { to: document.getElementById('gTo'), wish: document.getElementById('gWish'), sig: document.getElementById('gSig') };
 
-  function hw(y) {
-    var f = clamp((y - T.top) / T.h, 0, 1), tiers = 7;
-    var local = f * tiers - Math.floor(f * tiers);
-    if (f >= 1) local = 1;
-    return T.w / 2 * (0.1 + 0.9 * f) * (0.55 + 0.45 * local);
+  var rows = CODE.map(function (line, i) {
+    var li = document.createElement('li');
+    if (line.c) li.className = 'c';
+    var n = document.createElement('span'); n.className = 'n'; n.textContent = String(i + 1);
+    var t = document.createElement('span'); t.className = 't';
+    li.appendChild(n); li.appendChild(t);
+    list.appendChild(li);
+    return { li: li, t: t, shown: -1, state: '' };
+  });
+  var caret = document.createElement('span');
+  caret.className = 'caret';
+  var shownZh = { to: 0, wish: 0, sig: 0 };
+  var last = { awake: null, write: null, rule: null };
+
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function smooth(v) { v = clamp01(v); return v * v * (3 - 2 * v); }
+
+  function frame() {
+    var W = window.innerWidth || 1, H = window.innerHeight || 1;
+    var sw = Math.min(W, H * ASPECT), sh = sw / ASPECT;
+    return { W: W, H: H, sw: sw, sh: sh, sx: (W - sw) / 2, sy: (H - sh) / 2 };
   }
-
   function layout() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    W = window.innerWidth; H = window.innerHeight;
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    off.width = cv.width; off.height = cv.height;
-    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var land = W > H * 1.05;
-    var top = land ? H * 0.13 : H * 0.11, base = land ? H * 0.84 : H * 0.56;
-    var h = base - top, w = Math.min(h * 0.66, W * (land ? 0.42 : 0.84));
-    T = { cx: land ? W * 0.34 : W / 2, top: top, base: base, h: h, w: w, s: h / 420, land: land };
-    build();
-    drawn = 0;
-    octx.clearRect(0, 0, W, H);
-    drawTrunk();
+    var f = frame();
+    root.style.setProperty('--sw', f.sw + 'px');
+    root.style.setProperty('--sh', f.sh + 'px');
+    root.style.setProperty('--sx', f.sx + 'px');
+    root.style.setProperty('--sy', f.sy + 'px');
+    root.style.setProperty('--k', String(f.sw / FRAME_W));
+    document.body.dataset.orient = f.W < f.H ? 'portrait' : 'landscape';
+    return f;
   }
 
-  function build() {
-    var r = mulberry(1225), i, n = Math.round(clamp(T.h * T.w / 11, 2500, 11000));
-    strokes = [];
-    for (i = 0; i < n; i++) {
-      var f = Math.pow(r(), 0.85), y = T.top + f * T.h, half = hw(y);
-      var u = r() * 2 - 1; u = Math.sign(u) * Math.pow(Math.abs(u), 0.7);
-      var side = u >= 0 ? 1 : -1, edge = Math.abs(u);
-      var a = edge < 0.15 ? r() * Math.PI : (side > 0 ? 0.15 + r() * 0.6 : Math.PI - 0.15 - r() * 0.6);
-      var len = (4 + r() * 7) * (0.6 + 0.6 * f) * T.s;
-      var L = 20 + 40 * edge * (0.5 + r() * 0.6) + (r() < 0.06 ? 25 : 0);
-      var white = r() < 0.14;
-      var col = white
-        ? 'hsla(' + (318 + r() * 24) + ',100%,' + (90 + r() * 8) + '%,' + (0.75 + r() * 0.25) + ')'
-        : 'hsla(' + (312 + r() * 38) + ',' + (72 + r() * 26) + '%,' + (58 + Math.min(L, 86) * 0.32 + r() * 8) + '%,' + (0.55 + r() * 0.4) + ')';
-      strokes.push({ x: T.cx + u * half, y: y, a: a, l: len, c: col, w: (0.8 + r() * 0.9) * Math.max(0.7, T.s) });
-    }
-    strokes.sort(function (p, q) { return p.y - q.y; });
-    baubles = [];
-    for (i = 0; i < 24; i++) {
-      var bf = 0.12 + r() * 0.82, by = T.top + bf * T.h, bu = (r() * 2 - 1) * 0.78;
-      baubles.push({ x: T.cx + bu * hw(by), y: by, r: (3 + 3.2 * bf) * T.s + 1, gold: r() < 0.55, d: r() * 0.9 });
-    }
-    glints = [];
-    for (i = 0; i < 34; i++) {
-      var gf = 0.05 + r() * 0.92, gy = T.top + gf * T.h;
-      glints.push({ x: T.cx + (r() * 2 - 1) * 0.85 * hw(gy), y: gy, p: r() * 6.28, sp: 0.6 + r() * 1.2, sz: (2 + r() * 3) * T.s + 1 });
-    }
-    var g = T.s * 26, gb = T.base + 4 * T.s;
-    gifts = [
-      { x: T.cx - g * 2.3, w: g * 1.3, h: g * 1.0, c: '#8e2f52', rb: '#ffd7ea' },
-      { x: T.cx - g * 0.9, w: g * 1.0, h: g * 0.75, c: '#e8e4f2', rb: '#e2548f' },
-      { x: T.cx + g * 0.9, w: g * 1.5, h: g * 1.15, c: '#c2437e', rb: '#ffe9f4' },
-      { x: T.cx + g * 2.6, w: g * 0.85, h: g * 0.65, c: '#5d4a72', rb: '#f1a8cb' }
-    ].map(function (o) { o.y = gb; return o; });
-    stars = [];
-    var sn = Math.round(W * H / 4500);
-    for (i = 0; i < sn; i++) stars.push({ x: Math.random() * W, y: Math.random() * T.base * 0.95, r: Math.random() * 1.2 + 0.3, p: Math.random() * 6.28, sp: 0.5 + Math.random() * 2 });
-    var cnt = Math.round(clamp(W * H / 5000, 60, 260)) * 3;
-    if (snow.length !== cnt) { snow = []; for (i = 0; i < cnt; i++) snow.push(newFlake(true)); }
-  }
-
-  function newFlake(any) {
-    var z = Math.random() < 0.45 ? 0 : Math.random() < 0.6 ? 1 : 2;
-    return { x: Math.random() * W, y: any ? Math.random() * H : -10, z: z, r: [0.9, 1.7, 2.8][z] * rnd(0.7, 1.25), vy: [16, 30, 52][z] * rnd(0.8, 1.2), amp: rnd(6, 22), f: rnd(0.4, 1.2), p: Math.random() * 6.28, o: [0.5, 0.75, 0.9][z] };
-  }
-
-  function drawTrunk() {
-    var tw = 10 * T.s + 3, th = 26 * T.s;
-    var gr = octx.createLinearGradient(T.cx - tw, 0, T.cx + tw, 0);
-    gr.addColorStop(0, '#171017'); gr.addColorStop(0.5, '#2e2129'); gr.addColorStop(1, '#0d0a10');
-    octx.fillStyle = gr; octx.fillRect(T.cx - tw / 2, T.base - th * 0.6, tw, th);
-  }
-
-  function drawStrokes(to) {
-    for (var i = drawn; i < to; i++) {
-      var s = strokes[i];
-      octx.fillStyle = s.c;
-      octx.beginPath(); octx.arc(s.x, s.y, s.w * 0.85, 0, 7); octx.fill();
-      octx.beginPath(); octx.arc(s.x + Math.cos(s.a) * s.l * 0.55, s.y + Math.sin(s.a) * s.l * 0.55, s.w * 0.5, 0, 7); octx.fill();
-    }
-    drawn = to;
-  }
-
-  function sky() {
-    var g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#020108'); g.addColorStop(0.55, '#06030d'); g.addColorStop(1, '#0d0614');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  }
-
-  function drawStars(time) {
-    for (var i = 0; i < stars.length; i++) {
-      var s = stars[i], a = RM ? 0.55 : 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(time * s.sp + s.p));
-      ctx.fillStyle = 'rgba(235,232,255,' + a.toFixed(3) + ')';
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
-    }
-  }
-
-  function ground(t) {
-    var gy = T.base + 10 * T.s;
-    var a = 0.25 + 0.75 * ease((t - 3.2) / 2.2);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    var gw = T.w * 1.15, gh = Math.max(26, T.h * 0.09);
-    var g = ctx.createRadialGradient(T.cx, gy, 0, T.cx, gy, gw);
-    g.addColorStop(0, 'rgba(255,130,190,' + (0.20 * a) + ')');
-    g.addColorStop(0.55, 'rgba(230,90,160,' + (0.08 * a) + ')');
-    g.addColorStop(1, 'rgba(200,60,140,0)');
-    ctx.translate(T.cx, gy); ctx.scale(1, gh / gw); ctx.translate(-T.cx, -gy);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(T.cx, gy, gw, 0, 7); ctx.fill();
-    ctx.restore();
-  }
-
-  function drawGifts(a) {
-    if (a <= 0) return;
-    ctx.save(); ctx.globalAlpha = a;
-    gifts.forEach(function (g) {
-      var x = g.x - g.w / 2, y = g.y - g.h;
-      ctx.fillStyle = g.c; ctx.fillRect(x, y, g.w, g.h);
-      ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x, y, g.w, g.h * 0.18);
-      ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(x + g.w * 0.7, y, g.w * 0.3, g.h);
-      ctx.fillStyle = g.rb;
-      ctx.fillRect(g.x - g.w * 0.07, y, g.w * 0.14, g.h); ctx.fillRect(x, y + g.h * 0.32, g.w, g.h * 0.12);
-      ctx.beginPath(); ctx.ellipse(g.x - g.w * 0.14, y - g.h * 0.06, g.w * 0.15, g.h * 0.1, -0.5, 0, 7);
-      ctx.ellipse(g.x + g.w * 0.14, y - g.h * 0.06, g.w * 0.15, g.h * 0.1, 0.5, 0, 7); ctx.fill();
-    });
-    ctx.restore();
-  }
-
-  function drawBaubles(t) {
-    baubles.forEach(function (b) {
-      var a = ease((t - GROW - b.d) / 0.9); if (a <= 0) return;
-      var g = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.4, b.r * 0.1, b.x, b.y, b.r);
-      if (b.gold) { g.addColorStop(0, '#fff0f7'); g.addColorStop(0.4, '#f28bbd'); g.addColorStop(1, '#8e2f5e'); }
-      else { g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, '#e9e2f7'); g.addColorStop(1, '#7a6a9e'); }
-      ctx.globalAlpha = a;
-      var hg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * 3);
-      hg.addColorStop(0, b.gold ? 'rgba(255,150,205,.32)' : 'rgba(225,215,255,.28)'); hg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 3, 0, 7); ctx.fill();
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
-    });
-    ctx.globalAlpha = 1;
-  }
-
-  function drawRibbons(t, time) {
-    var p = ease((t - 5.6) / 1.7); if (p <= 0) return;
-    var turns = 4.2, steps = 220;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    [[0, '255,140,200'], [Math.PI, '255,215,238']].forEach(function (R) {
-      var px = null, py = null;
-      for (var i = 0; i <= steps * p; i++) {
-        var s = i / steps, y = T.base - 10 * T.s - s * (T.h * 0.9);
-        var ang = s * turns * Math.PI * 2 + R[0], x = T.cx + Math.sin(ang) * hw(y) * 0.9;
-        var front = Math.cos(ang) > 0, a = front ? 0.85 : 0.18;
-        if (px !== null) {
-          ctx.strokeStyle = 'rgba(' + R[1] + ',' + a + ')'; ctx.lineWidth = (front ? 3.0 : 1.4) * Math.max(0.8, T.s);
-          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
-          if (front && i % 9 === 0) {
-            var tw = 0.5 + 0.5 * Math.sin(time * 3 + i);
-            ctx.fillStyle = 'rgba(' + R[1] + ',' + (0.25 * tw) + ')';
-            ctx.beginPath(); ctx.arc(x, y, 5 * T.s + 2, 0, 7); ctx.fill();
-          }
-        }
-        px = x; py = y;
-      }
-    });
-    ctx.restore();
-  }
-
-  function heartPath(x, y, R) {
-    ctx.beginPath();
-    ctx.moveTo(x, y + R * 0.88);
-    ctx.bezierCurveTo(x - R * 1.3, y + R * 0.02, x - R * 1.0, y - R * 1.0, x - R * 0.44, y - R * 1.0);
-    ctx.bezierCurveTo(x - R * 0.14, y - R * 1.0, x, y - R * 0.72, x, y - R * 0.34);
-    ctx.bezierCurveTo(x, y - R * 0.72, x + R * 0.14, y - R * 1.0, x + R * 0.44, y - R * 1.0);
-    ctx.bezierCurveTo(x + R * 1.0, y - R * 1.0, x + R * 1.3, y + R * 0.02, x, y + R * 0.88);
-    ctx.closePath();
-  }
-
-  function drawStar(t, time) {
-    var a = ease((t - STAR_T) / 0.8); if (a <= 0) return;
-    var x = T.cx, y = T.top - 6 * T.s, R = (15 * T.s + 5) * (0.6 + 0.4 * a), pulse = RM ? 1 : 0.92 + 0.08 * Math.sin(time * 2.2);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    var g = ctx.createRadialGradient(x, y, 0, x, y, R * 4 * pulse);
-    g.addColorStop(0, 'rgba(255,150,205,' + 0.5 * a + ')'); g.addColorStop(1, 'rgba(255,110,175,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 4, 0, 7); ctx.fill();
-    ctx.restore();
-    var sg = ctx.createLinearGradient(x, y - R, x, y + R);
-    sg.addColorStop(0, '#fff0f7'); sg.addColorStop(0.5, '#f77fb4'); sg.addColorStop(1, '#c2437e');
-    ctx.globalAlpha = a; ctx.fillStyle = sg; heartPath(x, y, R * pulse); ctx.fill();
-    ctx.globalAlpha = a * 0.9; ctx.strokeStyle = 'rgba(255,215,238,.9)'; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.globalAlpha = 1;
-    if (!RM) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (var i = 0; i < 7; i++) {
-        var ph = i * 1.71, px = x + Math.cos(time * 0.7 + ph) * R * 1.5, py = y + Math.sin(time * 0.9 + ph * 1.3) * R * 1.1;
-        var tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 2.6 + ph * 2.7));
-        ctx.fillStyle = 'rgba(255,190,225,' + (0.75 * tw * a) + ')';
-        ctx.beginPath(); ctx.arc(px, py, 1.5 + tw * 1.6, 0, 7); ctx.fill();
-      }
-      ctx.restore();
-    }
-  }
-
-  function drawGlints(t, time) {
-    var a = ease((t - GROW) / 1.5); if (a <= 0) return;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    glints.forEach(function (g) {
-      var k = RM ? 0.5 : Math.pow(Math.max(0, Math.sin(time * g.sp + g.p)), 4);
-      if (k < 0.02) return;
-      var s = g.sz * (0.6 + k);
-      ctx.fillStyle = 'rgba(255,215,240,' + (0.8 * k * a) + ')';
-      ctx.beginPath(); ctx.moveTo(g.x, g.y - s * 2); ctx.lineTo(g.x + s * 0.3, g.y); ctx.lineTo(g.x, g.y + s * 2); ctx.lineTo(g.x - s * 0.3, g.y); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(g.x - s * 2, g.y); ctx.lineTo(g.x, g.y + s * 0.3); ctx.lineTo(g.x + s * 2, g.y); ctx.lineTo(g.x, g.y - s * 0.3); ctx.fill();
-    });
-    ctx.restore();
-  }
-
-  function burst(x, y, n, spd) {
-    for (var i = 0; i < n; i++) {
-      var a = Math.random() * 6.283, v = rnd(0.3, 1) * spd;
-      sparks.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(0.6, 1.3), r: rnd(1, 2.4), h: rnd(315, 345) });
-    }
-  }
-
-  function drawSparks(dt) {
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (var i = sparks.length - 1; i >= 0; i--) {
-      var s = sparks[i]; s.life += dt;
-      if (s.life > s.max) { sparks.splice(i, 1); continue; }
-      s.vx *= 0.96; s.vy = s.vy * 0.96 + 40 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
-      var k = 1 - s.life / s.max;
-      ctx.fillStyle = 'hsla(' + s.h + ',95%,76%,' + k + ')';
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (0.5 + k), 0, 7); ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  function drawSnow(layerFilter, dt, time) {
-    var active = Math.round(snow.length * (heavy ? 1 : 1 / 3));
-    var wind = Math.sin(time * 0.17) * 14 + Math.sin(time * 0.05) * 8;
-    for (var i = 0; i < active; i++) {
-      var f = snow[i];
-      if (layerFilter(f.z)) {
-        if (!RM) {
-          f.y += f.vy * (heavy ? 1.25 : 1) * dt;
-          f.x += (wind * (0.4 + f.z * 0.4) + Math.cos(time * f.f + f.p) * f.amp) * dt;
-          if (f.y > H + 6) { var nf = newFlake(false); nf.x = Math.random() * W; snow[i] = f = nf; }
-          if (f.x > W + 10) f.x = -10; else if (f.x < -10) f.x = W + 10;
-        }
-        ctx.fillStyle = 'rgba(245,240,255,' + f.o + ')';
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill();
+  /* Pure function of story time T: only touches the DOM when a value actually changes. */
+  function update(T) {
+    var active = -1;
+    for (var i = 0; i < CODE.length; i++) if (CODE[i].t && T >= CODE[i].at) active = i;
+    for (var j = 0; j < CODE.length; j++) {
+      var line = CODE[j], row = rows[j];
+      var n = line.t ? Math.max(0, Math.min(line.t.length, Math.floor((T - line.at) / line.rate) + 1)) : 0;
+      if (line.t && T < line.at) n = 0;
+      if (n !== row.shown) { row.t.textContent = line.t.slice(0, n); row.shown = n; }
+      var state = j === active ? 'active' : (n > 0 ? 'done' : '');
+      if (state !== row.state) {
+        row.li.classList.toggle('active', state === 'active');
+        row.li.classList.toggle('done', state === 'done');
+        row.state = state;
       }
     }
+    var host = active >= 0 ? rows[active].li : rows[0].li;
+    if (caret.parentNode !== host) host.appendChild(caret);
+
+    var awake = T >= T_AWAKE;
+    if (awake !== last.awake) { panel.classList.toggle('is-awake', awake); last.awake = awake; }
+    var w = Math.round(smooth((T - T_WRITE) / T_WRITE_DUR) * 1000) / 10;
+    if (w !== last.write) { en.style.setProperty('--write', (w * 1.06) + '%'); last.write = w; }
+    var r = T >= T_RULE;
+    if (r !== last.rule) { rule.classList.toggle('is-visible', r); last.rule = r; }
+    Object.keys(TEXT).forEach(function (key) {
+      var spec = TEXT[key], el = zh[key];
+      var chars = Array.from(spec.s);
+      var count = T < spec.at ? 0 : Math.min(chars.length, Math.floor((T - spec.at) / spec.rate) + 1);
+      if (count < shownZh[key]) { el.textContent = ''; shownZh[key] = 0; }
+      for (var c = shownZh[key]; c < count; c++) {
+        var s = document.createElement('span');
+        s.textContent = chars[c] === ' ' ? '\u00a0' : chars[c];
+        el.appendChild(s);
+      }
+      shownZh[key] = count;
+    });
   }
 
-  function frame(now) {
-    var dt = Math.min(0.05, (now - last) / 1000); last = now;
-    var t = RM ? 20 : (now - t0) / 1000, time = now / 1000;
-    var target = Math.floor(ease(t / GROW * 1.0) * strokes.length);
-    if (t >= GROW) target = strokes.length;
-    if (target > drawn) drawStrokes(target);
-    if (!burstDone && t >= STAR_T) { burstDone = true; if (!RM) burst(T.cx, T.top - 6 * T.s, 46, 170); }
-    if (!shown && t >= 6.2) { shown = true; greet.classList.add('show'); }
-
-    sky(); drawStars(time);
-    drawSnow(function (z) { return z === 0; }, dt, time);
-    ground(t);
-    var halo = ctx.createRadialGradient(T.cx, T.top + T.h * 0.45, 0, T.cx, T.top + T.h * 0.45, T.w * 1.05);
-    halo.addColorStop(0, 'rgba(255,120,185,' + (0.10 * ease((t - 2.5) / 3)) + ')'); halo.addColorStop(1, 'rgba(255,120,185,0)');
-    ctx.fillStyle = halo; ctx.fillRect(T.cx - T.w * 1.1, 0, T.w * 2.2, H);
-    ctx.drawImage(off, 0, 0, W, H);
-    drawGifts(ease((t - 4.6) / 1));
-    drawBaubles(t); drawRibbons(t, time); drawGlints(t, time); drawStar(t, time);
-    drawSnow(function (z) { return z > 0; }, dt, time);
-    drawSparks(dt);
-    requestAnimationFrame(frame);
+  function showFallback(reason) {
+    if (window.XMAS_UI.failed) return;
+    window.XMAS_UI.failed = true;
+    document.body.dataset.stage = 'fallback';
+    var loader = document.getElementById('loader');
+    loader.classList.add('is-hidden');
+    loader.style.display = 'none';
+    document.getElementById('fallback').classList.add('is-visible');
+    document.getElementById('c').style.visibility = 'hidden';
+    layout();
+    update(T_FINAL);
+    if (window.console && reason) console.warn('[xmas] static fallback:', reason);
   }
 
-  function replay() {
-    t0 = performance.now(); burstDone = false; shown = false; sparks = [];
-    greet.classList.remove('show');
-    drawn = 0; octx.clearRect(0, 0, W, H); drawTrunk();
-  }
-
-  document.getElementById('replay').addEventListener('click', replay);
-  var sb = document.getElementById('snowBtn');
-  sb.addEventListener('click', function () { heavy = !heavy; sb.setAttribute('aria-pressed', heavy ? 'true' : 'false'); });
-  cv.addEventListener('pointerdown', function (e) { burst(e.clientX, e.clientY, 22, 120); });
-  var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(layout, 120); });
-
-  if (RM) { var gc = greet.children; for (var gi = 0; gi < gc.length; gi++) gc[gi].style.transition = 'none'; }
+  window.XMAS_UI = { layout: layout, update: update, showFallback: showFallback, frame: frame, T_FINAL: T_FINAL, failed: false, booted: false };
   layout();
-  requestAnimationFrame(function (n) { last = n; frame(n); });
+  update(0);
+  window.addEventListener('resize', layout);
+  /* Watchdog: if the module never boots (no module support, script error), never leave a blank page. */
+  window.setTimeout(function () { if (!window.XMAS_UI.booted) showFallback('boot timeout'); }, 9000);
+})();
+</script>
+
+<script type="module">
+/* ---------- 3D particle story (Three.js, loaded dynamically) ---------- */
+const UI = window.XMAS_UI;
+const CDN_URLS = [
+  new URL('./vendor/three.module.min.js', location.href).href, /* same origin first: works in mainland China */
+  'https://registry.npmmirror.com/three/0.170.0/files/build/three.module.min.js',
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
+  'https://unpkg.com/three@0.170.0/build/three.module.js'
+];
+const params = new URLSearchParams(location.search);
+const FREEZE = params.has('t') ? Math.max(0, parseFloat(params.get('t')) || 0) : null; /* verification only */
+
+/* Story beats (seconds), measured from the reference video. */
+const B = {
+  giftLid: 0.62, giftConv: 0.82, orbStart: 1.0, orbEnd: 3.0,
+  burst: 3.0, discDown: 3.85, discShrink: 4.3, rise: 4.75, treeDone: 7.1,
+  ribbon: 8.8, ribbonDone: 10.25, heart: 10.15, heartDone: 10.95, final: UI.T_FINAL
+};
+const PORTRAIT_ZOOM = 0.8, PORTRAIT_SHIFT = 0.055, PORTRAIT_LIFT = 0.032;
+const TREE_H = 7.4, TREE_R = 3.3, HEART_Y = 8.02, BURST_Y = 7.9, BASE_FOV = 36;
+const HEX = { white: 0xfff0f7, pink: 0xff96cd, rose: 0xf77fb4, berry: 0xc2437e, lilac: 0xd8b4fe };
+
+const canvas = document.getElementById('c');
+const replayBtn = document.getElementById('replay');
+const snowBtn = document.getElementById('snowBtn');
+const loader = document.getElementById('loader');
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+let THREE, renderer, scene, camera, world, treeGroup, heartGroup, giftGroup;
+let tex, starTex, uniforms;
+let tree, haze, ribbon, ground, heart, glints, gift, snow, stars, fx, fxStars, sparks;
+let orbGlow, orbCore, orbStreak, giftFlash;
+let reduced = motionQuery.matches;
+let mode = '';
+let startAt = 0, lastNow = 0, rafId = 0, running = false;
+let heavy = false, snowBoost = 0, fallAcc = 0, windAcc = 0;
+let treeRot = 0;
+const drag = { id: null, x0: 0, y0: 0, moved: false, yaw: 0, pitch: 0, yaw0: 0, pitch0: 0 };
+let staticTimer = 0;
+let fpsFrames = 0, fpsSince = 0;
+
+/* ---------- small math helpers ---------- */
+let seed = 0x5eed1234;
+function rand() { /* mulberry32, deterministic so every replay looks the same */
+  seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+  let v = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v;
+  return ((v ^ (v >>> 14)) >>> 0) / 4294967296;
+}
+const rr = (a, b) => a + rand() * (b - a);
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = (a, b, T) => smooth((T - a) / (b - a));
+function gauss() { return (rand() + rand() + rand() - 1.5) / 1.5; }
+
+/* Tree silhouette: seven drooping tiers, radius as a function of height. */
+function tierInfo(y) {
+  const u = clamp01(y / TREE_H);
+  const k = Math.min(6, Math.floor(u * 7));
+  const w = u * 7 - k;                                    /* 0 at tier bottom, 1 at tier top */
+  const env = TREE_R * (1 - u) + 0.06;
+  const skirt = 0.76 + 0.24 * Math.pow(1 - w, 1.4);        /* each tier flares at its bottom edge */
+  return { k, w, r: env * skirt };
+}
+
+/* Orb path: conical helix from the gift to above the tree tip. */
+function orbU(T) {
+  const s = clamp01((T - B.orbStart) / (B.orbEnd - B.orbStart));
+  return clamp01(s + 0.035 * Math.sin(s * Math.PI * 4));   /* speed varies, stays monotonic */
+}
+function orbPath(u, out) {
+  const ang = Math.PI + u * Math.PI * 2 * 3.2;
+  const r = 4.0 * smooth(u / 0.16) * Math.pow(1 - u, 1.05) + 0.06;
+  out.set(Math.cos(ang) * r, 0.95 + (BURST_Y - 0.95) * Math.pow(u, 1.12), Math.sin(ang) * r * 0.9);
+  return out;
+}
+
+/* ---------- textures ---------- */
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.2, 'rgba(255,255,255,.88)');
+  grad.addColorStop(0.46, 'rgba(255,255,255,.32)');
+  grad.addColorStop(0.75, 'rgba(255,255,255,.06)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  return t;
+}
+function flareTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 14);
+  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  g.globalCompositeOperation = 'lighter';
+  for (const [w, h] of [[64, 3], [3, 64]]) {
+    const lg = g.createLinearGradient(w > h ? 0 : 32, w > h ? 32 : 0, w > h ? 64 : 32, w > h ? 32 : 64);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,.95)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = lg; g.fillRect(32 - w / 2, 32 - h / 2, w, h);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  return t;
+}
+function streakTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 16;
+  const g = c.getContext('2d');
+  const lg = g.createLinearGradient(0, 0, 256, 0);
+  lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,1)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = lg;
+  g.fillRect(0, 6, 256, 4);
+  g.globalAlpha = 0.35; g.fillRect(0, 3, 256, 10);
+  const t = new THREE.CanvasTexture(c);
+  t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+/* ---------- shader plumbing ---------- */
+const COMMON_VS = `
+  uniform float uPx; uniform float uDpr; uniform float uT; uniform float uTime;
+  attribute vec3 aColor; attribute float aSize;
+  varying vec3 vColor; varying float vAlpha;
+  float sat(float v) { return clamp(v, 0.0, 1.0); }
+  float sm(float a, float b, float x) { return smoothstep(a, b, x); }
+  void emit(vec3 p, vec3 col, float size, float alpha) {
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float ps = size * uPx / max(0.5, -mv.z);
+    gl_PointSize = alpha < 0.004 ? 0.0 : min(ps, 72.0 * uDpr);
+    vColor = col; vAlpha = alpha * (ps < 1.0 ? ps : 1.0);
+  }
+`;
+const FS = `
+  uniform sampler2D uMap; varying vec3 vColor; varying float vAlpha;
+  void main() {
+    float a = texture2D(uMap, gl_PointCoord).a * vAlpha;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vColor * a, a);
+  }
+`;
+function material(body, extra = {}, map = tex) {
+  return new THREE.ShaderMaterial({
+    uniforms: Object.assign({ uMap: { value: map } }, uniforms, extra),
+    vertexShader: COMMON_VS + body,
+    fragmentShader: FS,
+    transparent: true, depthWrite: false, depthTest: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor /* premultiplied additive */
+  });
+}
+function geometry(attrs, count) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, [arr, size]] of Object.entries(attrs)) g.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  g.setDrawRange(0, count);
+  return g;
+}
+function swapGeometry(points, g) { if (points.geometry) points.geometry.dispose(); points.geometry = g; }
+function colorArr(hex, out, i, jitter = 0) {
+  const c = new THREE.Color(hex);
+  out[i] = c.r * (1 + jitter); out[i + 1] = c.g * (1 + jitter); out[i + 2] = c.b * (1 + jitter);
+}
+
+/* ---------- tree: one cloud that is nebula -> disc -> pine ---------- */
+const TREE_VS = `
+  attribute vec3 aTarget; attribute vec3 aNeb; attribute vec4 aR;
+  uniform vec3 uBurst; uniform float uDiscY; uniform float uDiscR; uniform float uDiscRot; uniform float uRot;
+  vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c*p.x + s*p.z, p.y, -s*p.x + c*p.z); }
+  void main() {
+    float T = uT;
+    // 1. burst out of the orb into a rotating nebula
+    float b = sat((T - 3.0) / 0.22); b = 1.0 - pow(1.0 - b, 3.0);
+    vec3 neb = uBurst + rotY(aNeb * b, (T - 3.0) * (0.9 + aR.y * 0.6));
+    // 2. gravity / attraction down into a swirling disc (local tree space: undo tree rotation)
+    float discA = aR.y * 6.2831 + uDiscRot * (1.25 - aR.z * 0.6) - uRot;
+    float dr = pow(aR.z, 0.62) * uDiscR;
+    vec3 disc = vec3(cos(discA) * dr, uDiscY + (aR.w - 0.5) * 0.22 * (1.0 - aR.z * 0.6), sin(discA) * dr);
+    float f = sat((T - 3.0 - aR.w * 0.22) / 0.32);
+    vec3 p = vec3(mix(neb.x, disc.x, sm(0.0, 1.0, f)), mix(neb.y, disc.y, f * f), mix(neb.z, disc.z, sm(0.0, 1.0, f)));
+    // 3. spiral up from the disc, assembling the pine bottom-up
+    float h = aTarget.y / ${TREE_H.toFixed(2)};
+    float early = aR.w < 0.4 ? 0.06 : 1.0;
+    float r = sat((T - 4.75 - (h * 1.05 + aR.w * 0.35) * early) / (aR.w < 0.4 ? 0.6 : 0.95));
+    float re = r * r * (3.0 - 2.0 * r);
+    float ta = atan(aTarget.z, aTarget.x);
+    float sa = mix(discA, ta, re) + (1.0 - re) * 3.6 * (0.6 + h);
+    float sr = mix(length(disc.xz), length(aTarget.xz), re) * (1.0 + 0.35 * sin(re * 3.1416));
+    vec3 rise = vec3(cos(sa) * sr, mix(disc.y, aTarget.y, pow(re, 0.8)), sin(sa) * sr);
+    p = r > 0.0 ? rise : p;
+    // colour: pink-lilac dust that settles into a white-edged, warm-core tree
+    float pick = fract(aR.y * 7.13 + aR.z * 3.7);
+    vec3 dust = pick < 0.42 ? vec3(0.97, 0.5, 0.71) : (pick < 0.72 ? vec3(0.85, 0.66, 1.0) : vec3(1.0, 0.86, 0.94));
+    vec3 col = mix(dust, aColor, re);
+    // depth brightness: front of the tree brighter than the back
+    vec3 wp = (modelMatrix * vec4(p, 1.0)).xyz;
+    vec2 toCam = normalize(cameraPosition.xz + 1e-4);
+    float depth = sat(dot(wp.xz, toCam) / ${TREE_R.toFixed(2)} * 0.5 + 0.5);
+    float tw = 0.82 + 0.18 * sin(uTime * (1.5 + aR.x * 3.0) + aR.y * 40.0);
+    float alpha = sat((T - 3.0) * 8.0) * mix(0.42, 1.0, depth) * tw;
+    alpha *= mix(0.75, 1.0, re);
+    float crowd = clamp(uDiscR / 4.9, 0.5, 1.0);
+    emit(p, col, aSize * mix(3.0, 1.0, re), alpha * mix(crowd * 0.34, 1.0, re));
+  }
+`;
+function buildTree(count) {
+  const tgt = new Float32Array(count * 3), neb = new Float32Array(count * 3), col = new Float32Array(count * 3);
+  const size = new Float32Array(count), r4 = new Float32Array(count * 4), pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    let x, y, z, edge;
+    const kind = rand();
+    if (kind < 0.38) {
+      /* branch strands: radial lines drooping from trunk to tips, gives the needle texture */
+      const k = Math.floor(rand() * 7);
+      const yb = (k + rr(0.05, 0.75)) / 7 * TREE_H;
+      const ti = tierInfo(yb);
+      const a = Math.floor(rand() * 13) / 13 * Math.PI * 2 + k * 0.7 + rr(-0.08, 0.08);
+      const s = Math.pow(rand(), 0.55);
+      const R = ti.r * 1.02;
+      x = Math.cos(a) * R * s; z = Math.sin(a) * R * s;
+      y = yb - s * s * 0.42 + rr(-0.04, 0.04);
+      edge = s;
+    } else {
+      y = TREE_H * Math.pow(rand(), 1.18);
+      const ti = tierInfo(y);
+      const a = rand() * Math.PI * 2;
+      const lobes = 0.9 + 0.1 * Math.cos(a * 9 + ti.k * 1.7) + rr(-0.05, 0.05);
+      const shell = kind < 0.78;
+      const s = shell ? rr(0.82, 1.0) : Math.sqrt(rand()) * 0.85;
+      const R = ti.r * lobes * s;
+      x = Math.cos(a) * R; z = Math.sin(a) * R;
+      y -= (s * s) * 0.18 * (1 - ti.w);   /* outer needles droop */
+      edge = s;
+    }
+    const p = i * 3;
+    tgt[p] = x; tgt[p + 1] = Math.max(0.02, y); tgt[p + 2] = z;
+    /* nebula: flattened 3D scatter around the burst point */
+    const na = rand() * Math.PI * 2, nr = rr(0.6, 5.2) * Math.pow(rand(), 0.5);
+    neb[p] = Math.cos(na) * nr; neb[p + 1] = gauss() * 1.1 - 0.4; neb[p + 2] = Math.sin(na) * nr * 0.9;
+    r4[i * 4] = tgt[p + 1] / TREE_H; r4[i * 4 + 1] = rand(); r4[i * 4 + 2] = rand(); r4[i * 4 + 3] = rand();
+    const hr = tgt[p + 1] / TREE_H;
+    let hex;
+    if (edge > 0.8 && rand() < 0.8) hex = rand() < 0.85 ? HEX.white : HEX.lilac;
+    else if (edge < 0.6 && hr < 0.7) hex = rand() < 0.4 ? HEX.white : (rand() < 0.6 ? HEX.pink : (rand() < 0.6 ? HEX.rose : HEX.berry));
+    else hex = rand() < 0.58 ? HEX.white : (rand() < 0.55 ? HEX.pink : HEX.lilac);
+    colorArr(hex, col, p, rand() < 0.04 ? 0.3 : 0);
+    size[i] = hex === HEX.white ? rr(0.062, 0.108) : rr(0.054, 0.09);
+  }
+  return geometry({ position: [pos, 3], aTarget: [tgt, 3], aNeb: [neb, 3], aR: [r4, 4], aColor: [col, 3], aSize: [size, 1] }, count);
+}
+
+/* ---------- haze: a few large faint sprites inside the crown = cheap bloom ---------- */
+const HAZE_VS = `uniform float uHaze; void main() { emit(position, aColor, aSize, uHaze); }`;
+function buildHaze(count) {
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const y = TREE_H * Math.pow(rand(), 1.3) * 0.92, a = rand() * Math.PI * 2, r = tierInfo(y).r * Math.sqrt(rand()) * 0.85;
+    pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = y; pos[i * 3 + 2] = Math.sin(a) * r;
+    colorArr(rand() < 0.5 ? HEX.pink : (rand() < 0.5 ? HEX.white : HEX.lilac), col, i * 3, -0.8);
+    size[i] = rr(0.62, 0.95);
+  }
+  return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1] }, count);
+}
+
+/* ---------- ribbon: dense spiral band climbing the tree ---------- */
+const RIBBON_VS = `
+  attribute float aU; attribute float aSeed; uniform float uRib; uniform float uRibA;
+  void main() {
+    vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+    vec2 toCam = normalize(cameraPosition.xz + 1e-4);
+    float front = dot(normalize(wp.xz + 1e-4), toCam);
+    float vis = smoothstep(-0.25, 0.3, front);            // tree occludes the back half
+    float shown = step(aU, uRib);
+    float head = exp(-max(0.0, uRib - aU) * 28.0);       // bright leading edge
+    float tw = 0.8 + 0.2 * sin(uTime * 4.0 + aSeed * 60.0);
+    float alpha = shown * uRibA * mix(0.07, 1.0, vis) * tw * (1.0 + head * 1.4);
+    vec3 col = mix(aColor, vec3(1.0, 0.95, 0.98), head * 0.6);
+    emit(position, col, aSize * (1.0 + head * 0.8), alpha);
+  }
+`;
+function buildRibbon(count) {
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count);
+  const u = new Float32Array(count), sd = new Float32Array(count);
+  const turns = 4.3;
+  for (let i = 0; i < count; i++) {
+    const t = rand();
+    const y = 0.22 + t * (TREE_H - 0.75);
+    const ang = t * turns * Math.PI * 2;
+    const R = tierInfo(y).r * 0.92 + 0.08;
+    const across = gauss() * 0.26, out = Math.abs(gauss()) * 0.12;
+    const p = i * 3;
+    pos[p] = Math.cos(ang) * (R + out); pos[p + 1] = y + across; pos[p + 2] = Math.sin(ang) * (R + out);
+    u[i] = t; sd[i] = rand();
+    const core = Math.abs(across) < 0.08;
+    if (i % 12 === 0) { /* soft glow sprites give the band its bloom */
+      pos[p + 1] = y; colorArr(HEX.pink, col, p, -0.66); size[i] = rr(0.36, 0.5);
+      continue;
+    }
+    colorArr(core && rand() < 0.55 ? HEX.white : (rand() < 0.7 ? HEX.pink : HEX.rose), col, p, core ? 0.25 : 0);
+    size[i] = core ? rr(0.1, 0.16) : rr(0.07, 0.11);
+  }
+  return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aU: [u, 1], aSeed: [sd, 1] }, count);
+}
+
+/* ---------- ground dust: part of the disc, then a slowly rotating base ring ---------- */
+const GROUND_VS = `
+  attribute vec3 aP; uniform float uDiscY; uniform float uDiscR; uniform float uDiscRot; uniform float uRot;
+  void main() {
+    float on = sat((uT - 3.05 - aP.z * 0.5) / 0.5);
+    float settle = sm(4.6, 5.6, uT);
+    float a = aP.y + uDiscRot * (1.1 - aP.x * 0.3) - uRot + uTime * 0.05;
+    float rad = mix(aP.x * uDiscR * 1.15, aP.x * 4.4, settle);
+    vec3 p = vec3(cos(a) * rad, mix(uDiscY, 0.0, settle) + (aP.z - 0.5) * mix(0.3, 0.05, settle), sin(a) * rad);
+    float alpha = on * mix(0.95, 0.38 + 0.25 * sm(0.45, 0.62, aP.x) * (1.0 - sm(0.8, 1.0, aP.x)), settle);
+    emit(p, aColor, aSize, alpha * (0.8 + 0.2 * sin(uTime * 2.0 + aP.y * 30.0)));
+  }
+`;
+function buildGround(count) {
+  const ap = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count), pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const ring = rand() < 0.55;
+    ap[i * 3] = ring ? rr(0.48, 0.66) : Math.sqrt(rand());
+    ap[i * 3 + 1] = rand() * Math.PI * 2; ap[i * 3 + 2] = rand();
+    colorArr(rand() < 0.35 ? HEX.white : (rand() < 0.6 ? HEX.pink : HEX.lilac), col, i * 3);
+    size[i] = rr(0.035, 0.075);
+  }
+  return geometry({ position: [pos, 3], aP: [ap, 3], aColor: [col, 3], aSize: [size, 1] }, count);
+}
+
+/* ---------- heart: thick 3D volume above (and apart from) the tip ---------- */
+const HEART_VS = `
+  attribute vec3 aStart; attribute float aD; uniform float uHeart;
+  void main() {
+    float k = sat((uHeart - aD * 0.45) / 0.55);
+    k = 1.0 - pow(1.0 - k, 3.0);
+    vec3 p = mix(aStart, position, k);
+    float tw = 0.85 + 0.15 * sin(uTime * 3.0 + aD * 50.0);
+    emit(p, aColor, aSize, k * tw);
+  }
+`;
+function inHeart(x, y) { const a = x * x + y * y - 1; return a * a * a - x * x * y * y * y <= 0; }
+function buildHeart(count) {
+  const pos = new Float32Array(count * 3), st = new Float32Array(count * 3), col = new Float32Array(count * 3);
+  const size = new Float32Array(count), d = new Float32Array(count);
+  const S = 0.38; /* heart half-width in world units */
+  for (let i = 0; i < count; i++) {
+    let x, y, n = 0;
+    do { x = rr(-1.25, 1.25); y = rr(-1.05, 1.3); n++; } while (!inHeart(x, y) && n < 60);
+    /* push some points to the outline so the silhouette reads clearly */
+    const rim = rand() < 0.42;
+    if (rim) { for (let s = 0; s < 8 && inHeart(x * 1.05, y * 1.05 + 0.01); s++) { x *= 1.05; y = y * 1.05 + 0.01; } }
+    const depth = Math.sqrt(Math.max(0, 1 - (x * x + (y - 0.15) * (y - 0.15)) / 1.6));
+    const z = (rand() < 0.5 ? -1 : 1) * depth * (rim ? rr(0, 0.5) : rr(0.55, 1)) * 0.42;
+    const p = i * 3;
+    pos[p] = x * S; pos[p + 1] = y * S * 0.92 - 0.08; pos[p + 2] = z * S * 1.6;
+    st[p] = rr(-0.25, 0.25); st[p + 1] = rr(-1.25, -0.7); st[p + 2] = rr(-0.25, 0.25);
+    d[i] = rand();
+    colorArr(rim ? (rand() < 0.5 ? HEX.white : HEX.pink) : (rand() < 0.55 ? HEX.pink : (rand() < 0.6 ? HEX.rose : HEX.berry)), col, p, rim ? 0.15 : 0);
+    size[i] = rim ? rr(0.045, 0.075) : rr(0.05, 0.085);
+  }
+  return geometry({ position: [pos, 3], aStart: [st, 3], aColor: [col, 3], aSize: [size, 1], aD: [d, 1] }, count);
+}
+
+/* ---------- glints: a few twinkling cross flares on the heart and tree ---------- */
+const GLINT_VS = `
+  attribute float aPh; uniform float uGlintA;
+  void main() {
+    float s = pow(max(0.0, sin(uTime * (1.1 + fract(aPh * 7.0) * 1.6) + aPh * 6.2831)), 14.0);
+    emit(position, aColor, aSize * (0.6 + s), s * uGlintA);
+  }
+`;
+function buildGlints(n) {
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), ph = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = i * 3;
+    if (i < 7) { pos[p] = rr(-0.45, 0.45); pos[p + 1] = HEART_Y + rr(-0.35, 0.45); pos[p + 2] = rr(0.1, 0.35); }
+    else {
+      const y = rr(0.4, TREE_H - 0.6), a = rr(-1.2, 1.2) + Math.PI / 2, R = tierInfo(y).r * 0.95;
+      pos[p] = Math.cos(a) * R; pos[p + 1] = y; pos[p + 2] = Math.sin(a) * R;
+    }
+    colorArr(i % 3 ? HEX.white : HEX.pink, col, p);
+    size[i] = i < 7 ? rr(0.32, 0.46) : rr(0.26, 0.4); ph[i] = rand();
+  }
+  return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aPh: [ph, 1] }, n);
+}
+
+/* ---------- gift box: faces, ribbons and bow in particles ---------- */
+const GIFT_VS = `
+  attribute float aLid; uniform float uLid; uniform float uConv; uniform vec3 uConvTo; uniform float uGiftA;
+  void main() {
+    vec3 p = position;
+    float lift = aLid * uLid;
+    p.y += lift * 0.55; p.x += lift * 0.12;
+    float c = sat((uConv - fract(aLid * 3.7 + p.x * 2.3 + p.z * 1.7) * 0.35) / 0.65);
+    c = c * c;
+    vec3 q = mix(p, uConvTo, c);
+    float sw = (1.0 - c) * c * 3.0;
+    q.x += sin(p.y * 9.0 + uTime * 6.0) * 0.12 * sw; q.z += cos(p.x * 9.0 + uTime * 6.0) * 0.12 * sw;
+    emit(q, aColor, aSize * (1.0 - 0.5 * c), uGiftA * (1.0 - c * 0.75));
+  }
+`;
+function buildGift(count) {
+  const pts = [], cols = [], lids = [];
+  const W = 0.86, H = 0.66, D = 0.86, LH = 0.19, LW = 0.96;
+  const push = (x, y, z, hex, lid) => { pts.push(x, y, z); cols.push(hex); lids.push(lid); };
+  const faceSample = (w, h, d, y0, lid, n) => {
+    for (let i = 0; i < n; i++) {
+      const f = Math.floor(rand() * 5); /* 4 sides + top */
+      let x, y, z;
+      const a = rr(-0.5, 0.5), b = rand();
+      if (f === 4) { x = a * w; z = rr(-0.5, 0.5) * d; y = y0 + h; }
+      else { y = y0 + b * h; const s = a; if (f < 2) { x = s * w; z = (f ? 0.5 : -0.5) * d; } else { z = s * d; x = (f === 2 ? 0.5 : -0.5) * w; } }
+      const onRibbon = Math.abs(x) < 0.07 || Math.abs(z) < 0.07;
+      push(x, y, z, onRibbon ? (rand() < 0.5 ? HEX.pink : HEX.rose) : (rand() < 0.75 ? HEX.white : HEX.lilac), lid);
+    }
+  };
+  const nBase = Math.floor(count * 0.55), nLid = Math.floor(count * 0.25), nBow = count - nBase - nLid;
+  faceSample(W, H, D, 0, 0, nBase);
+  faceSample(LW, LH, LW, H, 1, nLid);
+  for (let i = 0; i < nBow; i++) { /* two loops + knot, upright */
+    const side = i % 2 ? 1 : -1, t = rand() * Math.PI * 2, knot = rand() < 0.15;
+    const x = knot ? rr(-0.05, 0.05) : side * (0.16 + 0.15 * Math.cos(t));
+    const y = H + LH + (knot ? rr(0, 0.07) : 0.12 + 0.11 * Math.sin(t));
+    push(x, y, rr(-0.04, 0.04), rand() < 0.4 ? HEX.white : HEX.pink, 1);
+  }
+  const n = lids.length;
+  const pos = new Float32Array(pts), col = new Float32Array(n * 3), size = new Float32Array(n), lid = new Float32Array(lids);
+  for (let i = 0; i < n; i++) { colorArr(cols[i], col, i * 3); size[i] = rr(0.03, 0.05); }
+  return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aLid: [lid, 1] }, n);
+}
+
+/* ---------- snow + stars (camera space, so they always fill the viewport) ---------- */
+const SNOW_VS = `
+  attribute vec4 aS; uniform float uFall; uniform float uWind; uniform float uTanH; uniform float uAspect; uniform float uSnowA;
+  void main() {
+    float d = mix(3.2, 34.0, aS.z * aS.z);
+    float spd = mix(1.05, 0.45, aS.z);
+    float hh = d * uTanH * 1.08, hw = hh * uAspect * 1.12;
+    float y = (fract(aS.y - uFall * spd / (2.0 * hh)) * 2.0 - 1.0) * hh;
+    float sway = sin(uTime * (0.5 + aS.w) + aS.w * 31.0) * 0.35;
+    float x = (fract(aS.x + (uWind * spd + sway) / (2.0 * hw)) * 2.0 - 1.0) * hw;
+    float near = 1.0 - sm(0.0, 0.25, aS.z);
+    emit(vec3(x, y, -d), aColor, aSize * (1.0 + near * 0.3), uSnowA * mix(0.7, 0.3, aS.z) * (1.0 - near * 0.4));
+  }
+`;
+function buildSnow(count) {
+  const s = new Float32Array(count * 4), col = new Float32Array(count * 3), size = new Float32Array(count), pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    s[i * 4] = rand(); s[i * 4 + 1] = rand(); s[i * 4 + 2] = Math.pow(rand(), 0.8); s[i * 4 + 3] = rand();
+    colorArr(rand() < 0.85 ? HEX.white : HEX.lilac, col, i * 3);
+    size[i] = rr(0.02, 0.042);
+  }
+  return geometry({ position: [pos, 3], aS: [s, 4], aColor: [col, 3], aSize: [size, 1] }, count);
+}
+const STAR_VS = `
+  attribute vec3 aP; uniform float uTanH; uniform float uAspect;
+  void main() {
+    float d = 70.0; float hh = d * uTanH, hw = hh * uAspect;
+    float tw = 0.55 + 0.45 * sin(uTime * (0.6 + aP.z * 1.8) + aP.z * 40.0);
+    emit(vec3(aP.x * hw, aP.y * hh, -d), aColor, aSize, (0.25 + 0.4 * aP.z) * tw);
+  }
+`;
+function buildStars(count) {
+  const p = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count), pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    p[i * 3] = rr(-1, 1); p[i * 3 + 1] = rr(-1, 1); p[i * 3 + 2] = rand();
+    colorArr(i % 6 ? HEX.white : HEX.lilac, col, i * 3);
+    size[i] = rr(0.1, 0.2);
+  }
+  return geometry({ position: [pos, 3], aP: [p, 3], aColor: [col, 3], aSize: [size, 1] }, count);
+}
+
+/* ---------- CPU clouds: orb trail / shock ring (only live 0.8-3.8 s), click sparks ---------- */
+const PLAIN_VS = `attribute float aAlpha; void main() { emit(position, aColor, aSize, aAlpha); }`;
+function cpuCloud(count, order, map = tex) {
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count), alpha = new Float32Array(count);
+  const g = geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aAlpha: [alpha, 1] }, 0);
+  for (const name of ['position', 'aColor', 'aSize', 'aAlpha']) g.attributes[name].setUsage(THREE.DynamicDrawUsage);
+  const pts = new THREE.Points(g, material(PLAIN_VS, {}, map));
+  pts.frustumCulled = false; pts.renderOrder = order;
+  return { pts, pos, col, size, alpha, count };
+}
+function flush(c, n) {
+  const g = c.pts.geometry;
+  g.setDrawRange(0, n);
+  for (const name of ['position', 'aColor', 'aSize', 'aAlpha']) {
+    const a = g.attributes[name];
+    a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true;
+  }
+}
+const FX_TRAIL = 900, FX_SPARKLE = 150, FX_RING = 360, FX_STARS = 26;
+const fxSeeds = [];
+const tmpV = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
+function updateFx(T) {
+  if (T < 0.8 || T > 3.9) { if (fx.live) { flush(fx, 0); flush(fxStars, 0); fx.live = false; } return; }
+  fx.live = true;
+  let n = 0;
+  const C = fx.col;
+  const put = (x, y, z, hex, s, a) => {
+    const p = n * 3; fx.pos[p] = x; fx.pos[p + 1] = y; fx.pos[p + 2] = z;
+    C[p] = hex[0]; C[p + 1] = hex[1]; C[p + 2] = hex[2]; fx.size[n] = s; fx.alpha[n] = a; n++;
+  };
+  const white = [1, 0.94, 0.97], pink = [1, 0.59, 0.8], lilac = [0.85, 0.7, 1];
+  if (T >= B.orbStart && T < B.orbEnd + 0.15) {
+    const u = orbU(T);
+    const fade = 1 - ease(B.orbEnd, B.orbEnd + 0.15, T);
+    for (let i = 0; i < FX_TRAIL; i++) {          /* continuous fading trail */
+      const k = i / FX_TRAIL;
+      const ut = u - k * 0.8;
+      if (ut < 0) break;
+      orbPath(ut, tmpV);
+      put(tmpV.x, tmpV.y, tmpV.z, k < 0.12 ? white : pink, 0.075 * (1 - k * 0.45), Math.pow(1 - k, 1.2) * fade);
+    }
+    for (let i = 0; i < FX_SPARKLE; i++) {        /* star dust shed from the orb, drifting down */
+      const sd = fxSeeds[i];
+      const age = (sd.a + (T - B.orbStart) * 0.9) % 1;
+      const ut = u - age * 0.5;
+      if (ut < 0) continue;
+      orbPath(ut, tmpV);
+      const fall = age * age * 0.9;
+      put(tmpV.x + sd.x * age, tmpV.y - fall + sd.y * 0.2, tmpV.z + sd.z * age, sd.w < 0.5 ? white : lilac,
+        0.07 + sd.w * 0.07, (1 - age) * (0.5 + 0.5 * Math.sin(T * 14 + sd.w * 30)) * fade);
+    }
+    let m = 0;                                     /* cross-flare stars left along the path */
+    for (let i = 0; i < FX_STARS; i++) {
+      const ut = u - (i + ((T * 3) % 1)) * 0.03;
+      if (ut < 0.02) break;
+      orbPath(ut, tmpV);
+      const k = i / FX_STARS, q = m * 3;
+      fxStars.pos[q] = tmpV.x; fxStars.pos[q + 1] = tmpV.y - k * 0.35; fxStars.pos[q + 2] = tmpV.z;
+      fxStars.col[q] = 1; fxStars.col[q + 1] = 0.85; fxStars.col[q + 2] = 0.95;
+      fxStars.size[m] = 0.3 * (1 - k * 0.5); fxStars.alpha[m] = (1 - k) * fade * (0.6 + 0.4 * Math.sin(T * 9 + i));
+      m++;
+    }
+    flush(fxStars, m);
+  } else if (fxStars.pts.geometry.drawRange.count) {
+    flush(fxStars, 0);
+  }
+  if (T >= B.burst && T < B.burst + 0.85) {        /* horizontal shock ring at the burst */
+    const k = (T - B.burst) / 0.85;
+    const R = 0.3 + 3.9 * (1 - Math.pow(1 - k, 2.4));
+    for (let i = 0; i < FX_RING; i++) {
+      const a = i / FX_RING * Math.PI * 2 + fxSeeds[i % FX_SPARKLE].w;
+      const j = fxSeeds[i % FX_SPARKLE];
+      put(Math.cos(a) * R * (1 + j.x * 0.04), BURST_Y + j.y * 0.08, Math.sin(a) * R * (1 + j.z * 0.04), i % 4 ? pink : white, 0.06, (1 - k) * 0.85);
+    }
+  }
+  flush(fx, n);
+}
+
+const sparkList = [];
+const SPARK_MAX = 1400;
+function launchSpark(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, camera);
+  const normal = new THREE.Vector3(); camera.getWorldDirection(normal);
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal.negate(), new THREE.Vector3(0, 4, 0));
+  const o = ray.ray.intersectPlane(plane, new THREE.Vector3()) || new THREE.Vector3(0, 4, 0);
+  const palette = [[1, 0.94, 0.97], [1, 0.59, 0.8], [0.97, 0.5, 0.71], [0.76, 0.26, 0.49], [0.85, 0.7, 1]];
+  const amount = reduced ? 40 : 90;
+  for (let i = 0; i < amount; i++) {
+    const a = rand() * Math.PI * 2, e = rr(-0.8, 0.95), pl = Math.sqrt(Math.max(0.03, 1 - e * e)), sp = rr(0.8, 3.0);
+    sparkList.push({ x: o.x, y: o.y, z: o.z, vx: Math.cos(a) * pl * sp, vy: e * sp + 0.4, vz: Math.sin(a) * pl * sp,
+      age: 0, life: rr(0.6, 1.3), s: rr(0.05, 0.12), c: palette[Math.floor(rand() * palette.length)] });
+  }
+  if (sparkList.length > SPARK_MAX) sparkList.splice(0, sparkList.length - SPARK_MAX);
+  if (reduced) { /* static bloom for reduced motion, cleared after a moment */
+    updateSparks(0.25, true); render();
+    clearTimeout(staticTimer);
+    staticTimer = setTimeout(() => { sparkList.length = 0; updateSparks(0); render(); }, 900);
+  } else ensureLoop();
+}
+function updateSparks(dt, frozen = false) {
+  if (!sparkList.length) { if (sparks.live) { flush(sparks, 0); sparks.live = false; } return; }
+  sparks.live = true;
+  let n = 0;
+  for (let i = sparkList.length - 1; i >= 0; i--) {
+    const s = sparkList[i];
+    if (!frozen) {
+      s.age += dt;
+      if (s.age >= s.life) { sparkList.splice(i, 1); continue; }
+      const drag = Math.pow(0.2, dt);
+      s.vx *= drag; s.vy = s.vy * drag - 1.4 * dt; s.vz *= drag;
+      s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+    } else { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vx = s.vy = s.vz = 0; }
+  }
+  for (const s of sparkList) {
+    const p = n * 3, life = 1 - s.age / s.life;
+    sparks.pos[p] = s.x; sparks.pos[p + 1] = s.y; sparks.pos[p + 2] = s.z;
+    sparks.col[p] = s.c[0]; sparks.col[p + 1] = s.c[1]; sparks.col[p + 2] = s.c[2];
+    sparks.size[n] = s.s * (0.5 + life * 0.7); sparks.alpha[n] = frozen ? 0.85 : life * (0.7 + 0.3 * Math.sin(s.age * 30 + p));
+    n++;
+  }
+  flush(sparks, n);
+}
+
+/* ---------- camera choreography (story frame, base vertical FOV 36 deg) ---------- */
+const CAM = [ /* t, position, look-at — keyed to the reference video */
+  [0.0,  [0, 1.5, 9.4],    [0, 0.72, 0]],
+  [0.9,  [0, 1.6, 9.0],    [0, 0.8, 0]],
+  [1.55, [0.3, 4.4, 9.8],  [-0.5, 2.1, 0]],
+  [2.2,  [0, 6.2, 12.4],   [0, 4.1, 0]],
+  [2.85, [0, 8.8, 10.6],   [0, 6.9, 0]],
+  [3.2,  [0, 9.8, 10.2],   [0, 7.1, 0]],
+  [3.9,  [0, 7.2, 11.0],   [0, 4.0, 0]],
+  [4.55, [0.3, 5.5, 13.0], [0.4, 2.8, 0]],
+  [5.15, [0.5, 3.6, 16.0], [0.5, 3.5, 0]],
+  [99,   [0.5, 3.6, 16.0], [0.5, 3.5, 0]]
+];
+function catmull(p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+}
+const camPos = [0, 0, 0], camLook = [0, 0, 0];
+function cameraAt(T) {
+  let i = 0;
+  while (i < CAM.length - 2 && T >= CAM[i + 1][0]) i++;
+  const a = CAM[Math.max(0, i - 1)], b = CAM[i], c = CAM[i + 1], d = CAM[Math.min(CAM.length - 1, i + 2)];
+  const t = clamp01((T - b[0]) / (c[0] - b[0]));
+  for (let k = 0; k < 3; k++) {
+    camPos[k] = catmull(a[1][k], b[1][k], c[1][k], d[1][k], t);
+    camLook[k] = catmull(a[2][k], b[2][k], c[2][k], d[2][k], t);
+  }
+}
+
+/* ---------- per-frame story state (uniforms only; heavy clouds animate on the GPU) ---------- */
+const burstPoint = { x: 0, y: BURST_Y, z: 0 };
+function storyUniforms(T, now) {
+  const U = uniforms;
+  U.uT.value = T; U.uTime.value = now;
+  /* disc: forms mid-air under the burst, sinks to the ground and contracts */
+  U.uDiscY.value = mix(BURST_Y - 2.7, 0.03, ease(B.discDown, B.discShrink + 0.35, T));
+  U.uDiscR.value = mix(4.9, 3.0, ease(B.discShrink, B.rise + 0.15, T));
+  U.uDiscRot.value = (T - B.burst) * 0.9;
+  /* tree rotation: slow, starts with the rise and never stops */
+  treeRot = reduced ? 0.35 : Math.max(0, T - B.rise) * 0.24;
+  U.uRot.value = treeRot;
+  /* gift */
+  const lid = ease(B.giftLid, B.giftLid + 0.22, T);
+  const conv = ease(B.giftConv, B.orbStart + 0.18, T);
+  U.uLid.value = lid; U.uConv.value = T > 5 ? 0 : conv;
+  const finalGift = ease(5.6, 6.6, T);
+  U.uGiftA.value = T < 2 ? 1 - ease(1.05, 1.4, T) : finalGift * 0.55;
+  if (T > 5) U.uLid.value = 0;
+  U.uRib.value = ease(B.ribbon, B.ribbonDone, T) * 1.02;
+  U.uRibA.value = ease(B.ribbon - 0.05, B.ribbon + 0.25, T);
+  U.uHeart.value = clamp01((T - B.heart) / (B.heartDone - B.heart)) * 1.0;
+  U.uGlintA.value = ease(B.heartDone - 0.2, B.heartDone + 0.6, T);
+  U.uHaze.value = ease(5.6, 7.2, T);
+}
+
+function placeScene(T, now) {
+  /* gift: breathing, slow turn; shrinks to a small keepsake at the tree base later */
+  const breathe = reduced ? 1 : 1 + 0.03 * Math.sin(now * 3.2);
+  const late = T > 5;
+  giftGroup.scale.setScalar(late ? 0.42 : breathe);
+  giftGroup.rotation.y = late ? treeRot + 0.6 : -0.55 + T * 0.35;
+  giftGroup.position.set(0, 0, late ? 0 : 0.2);
+  giftGroup.visible = T < 1.45 || T > 5.5;
+  /* orb */
+  const orbOn = ease(0.62, 0.95, T) * (1 - ease(B.orbEnd - 0.02, B.orbEnd + 0.12, T));
+  const v = T < B.orbStart ? tmpV.set(0, 0.95, 0.25) : orbPath(orbU(T), tmpV);
+  const flick = 0.85 + 0.15 * Math.sin(now * 17) + 0.1 * Math.sin(now * 5.3);
+  orbGlow.position.set(v.x, v.y, v.z); orbCore.position.copy(orbGlow.position); orbStreak.position.copy(orbGlow.position);
+  orbGlow.material.opacity = orbOn * 0.85 * flick; orbCore.material.opacity = orbOn;
+  orbStreak.material.opacity = orbOn * 0.7;
+  orbGlow.scale.setScalar(1.6 + 0.3 * Math.sin(now * 6));
+  orbGlow.visible = orbCore.visible = orbStreak.visible = orbOn > 0.002;
+  const flash = ease(0.38, 0.72, T) * (1 - ease(0.85, 1.25, T)) + (1 - ease(B.burst, B.burst + 0.5, T)) * ease(B.burst - 0.05, B.burst, T) * 1.4;
+  giftFlash.material.opacity = Math.min(1, flash);
+  giftFlash.position.set(T < 2 ? 0 : burstPoint.x, T < 2 ? 0.55 : BURST_Y, T < 2 ? 0.25 : 0);
+  giftFlash.scale.setScalar(T < 2 ? 2.4 : 3.0);
+  giftFlash.visible = flash > 0.002;
+  /* tree + ribbon + ground share the slow self-rotation; drag adds a small offset */
+  treeGroup.rotation.y = treeRot;
+  world.rotation.y = drag.yaw;
+  world.rotation.x = drag.pitch;
+  /* heart: faces the viewer (stays readable), gentle sway, heartbeat */
+  const ph = (now % 1.15) / 1.15;
+  const beat = reduced ? 1 : 1 + 0.075 * Math.exp(-Math.pow((ph - 0.1) / 0.05, 2)) + 0.045 * Math.exp(-Math.pow((ph - 0.3) / 0.06, 2));
+  heartGroup.scale.setScalar(beat);
+  heartGroup.rotation.y = reduced ? 0 : Math.sin(now * 0.7) * 0.35;
+  heartGroup.visible = T >= B.heart;
+  ribbon.visible = T >= B.ribbon - 0.05;
+  glints.visible = T >= B.heartDone - 0.2;
+  tree.visible = T >= B.burst;
+  haze.visible = T >= 5.6;
+  ground.visible = T >= B.burst;
+  cameraAt(T);
+  camera.position.set(camPos[0], camPos[1], camPos[2]);
+  camera.lookAt(camLook[0], camLook[1], camLook[2]);
+}
+
+function updateSnow(dt) {
+  const target = heavy ? 1 : 0;
+  snowBoost += (target - snowBoost) * clamp01(dt * 2.2);
+  if (!reduced) {
+    fallAcc += dt * mix(1.0, 2.1, snowBoost);
+    windAcc += dt * (Math.sin(lastNow * 0.21) * 0.45 + 0.25 + snowBoost * (1.6 + Math.sin(lastNow * 0.7) * 0.6));
+  }
+  uniforms.uFall.value = fallAcc; uniforms.uWind.value = windAcc;
+  const full = snow.geometry.attributes.aS.count;
+  snow.geometry.setDrawRange(0, Math.round(full * mix(0.48, 1, snowBoost)));
+  uniforms.uSnowA.value = reduced ? 0.8 : 1;
+}
+
+/* ---------- layout: fit the 16:9 story frame inside any viewport, nothing cropped ---------- */
+function countsFor(W, H) {
+  const small = Math.min(W, H) < 520;
+  const portrait = W / H < 1;
+  if (portrait || small) return { mode: 'compact', haze: 110, tree: 6000, ribbon: 2300, ground: 1000, heart: 1500, gift: 1100, snow: 1500, stars: 450 };
+  return { mode: 'full', haze: 150, tree: 10800, ribbon: 3400, ground: 1500, heart: 2000, gift: 1500, snow: 2600, stars: 900 };
+}
+function resize() {
+  const f = UI.layout();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(f.W, f.H, false);
+  /* Portrait phones show the same horizontal scene, scaled into the middle band; the 3D part is drawn
+     a little smaller and left of centre so the tree sits between the code panel and the greeting. */
+  const portrait = f.W < f.H;
+  const tanH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * (f.H / f.sh) / (portrait ? PORTRAIT_ZOOM : 1);
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanH));
+  camera.aspect = f.W / f.H;
+  if (portrait) camera.setViewOffset(f.W, f.H, f.W * PORTRAIT_SHIFT, f.H * PORTRAIT_LIFT, f.W, f.H); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  uniforms.uPx.value = (f.H * dpr) / (2 * tanH);
+  uniforms.uDpr.value = dpr;
+  uniforms.uTanH.value = tanH;
+  uniforms.uAspect.value = camera.aspect;
+  const c = countsFor(f.W, f.H);
+  if (c.mode !== mode) { mode = c.mode; buildClouds(c); }
+  document.body.dataset.mode = mode;
+  if (reduced || FREEZE !== null) render();
+}
+
+function buildClouds(c) {
+  seed = 0x5eed1234;
+  swapGeometry(tree, buildTree(c.tree));
+  swapGeometry(ribbon, buildRibbon(c.ribbon));
+  swapGeometry(haze, buildHaze(c.haze));
+  swapGeometry(ground, buildGround(c.ground));
+  swapGeometry(heart, buildHeart(c.heart));
+  swapGeometry(gift, buildGift(c.gift));
+  swapGeometry(snow, buildSnow(c.snow));
+  swapGeometry(stars, buildStars(c.stars));
+  window.__xmasCounts = c;
+}
+
+function points(vs, extra, parent, order, map) {
+  const p = new THREE.Points(new THREE.BufferGeometry(), material(vs, extra, map));
+  p.frustumCulled = false; p.renderOrder = order;
+  parent.add(p);
+  return p;
+}
+function sprite(map, hex, sx, sy, order) {
+  const m = new THREE.SpriteMaterial({ map, color: hex, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  const s = new THREE.Sprite(m); s.scale.set(sx, sy, 1); s.renderOrder = order; s.visible = false;
+  scene.add(s);
+  return s;
+}
+
+function init() {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.1, 200);
+  scene.add(camera);
+  tex = glowTexture(); starTex = flareTexture();
+  const f = (v) => ({ value: v });
+  uniforms = {
+    uPx: f(800), uDpr: f(1), uT: f(0), uTime: f(0), uBurst: f(new THREE.Vector3(0, BURST_Y, 0)),
+    uDiscY: f(0), uDiscR: f(4), uDiscRot: f(0), uRot: f(0), uRib: f(0), uRibA: f(0), uHeart: f(0), uGlintA: f(0),
+    uHaze: f(0), uLid: f(0), uConv: f(0), uConvTo: f(new THREE.Vector3(0, 0.95, 0.25)), uGiftA: f(0),
+    uFall: f(0), uWind: f(0), uTanH: f(0.3), uAspect: f(1.7), uSnowA: f(1)
+  };
+  world = new THREE.Group(); scene.add(world);
+  treeGroup = new THREE.Group(); world.add(treeGroup);
+  heartGroup = new THREE.Group(); heartGroup.position.set(0, HEART_Y, 0); world.add(heartGroup);
+  giftGroup = new THREE.Group(); world.add(giftGroup);
+  stars = points(STAR_VS, {}, camera, 0);
+  snow = points(SNOW_VS, {}, camera, 9);
+  ground = points(GROUND_VS, {}, treeGroup, 2);
+  haze = points(HAZE_VS, {}, treeGroup, 2);
+  tree = points(TREE_VS, {}, treeGroup, 3);
+  ribbon = points(RIBBON_VS, {}, treeGroup, 4);
+  heart = points(HEART_VS, {}, heartGroup, 5);
+  heart.position.set(0, 0, 0);
+  glints = points(GLINT_VS, {}, world, 6, starTex);
+  swapGeometry(glints, buildGlints(22));
+  gift = points(GIFT_VS, {}, giftGroup, 3);
+  fx = cpuCloud(FX_TRAIL + FX_SPARKLE + FX_RING, 6); scene.add(fx.pts);
+  fxStars = cpuCloud(FX_STARS, 6, starTex); scene.add(fxStars.pts);
+  sparks = cpuCloud(SPARK_MAX, 8); scene.add(sparks.pts);
+  for (let i = 0; i < FX_SPARKLE; i++) fxSeeds.push({ a: rand(), x: rr(-0.5, 0.5), y: rr(-1, 1), z: rr(-0.5, 0.5), w: rand() });
+  const streakTex = streakTexture();
+  orbGlow = sprite(tex, 0xff9fd2, 1.6, 1.6, 7);
+  orbCore = sprite(tex, 0xffffff, 0.5, 0.5, 7);
+  orbStreak = sprite(streakTex, 0xffc4e4, 3.4, 0.16, 7);
+  giftFlash = sprite(tex, 0xff9fd2, 2.4, 2.4, 2);
+  resize();
+}
+
+/* ---------- loop: one rAF, time-based, replay just moves the origin ---------- */
+function storyTime(now) {
+  if (FREEZE !== null) return FREEZE;
+  if (reduced) return B.final;
+  return (now - startAt) / 1000;
+}
+function render() {
+  const now = performance.now();
+  const T = storyTime(now);
+  const secs = FREEZE !== null ? FREEZE + 20 : now / 1000;
+  storyUniforms(T, secs);
+  placeScene(T, secs);
+  updateFx(T);
+  updateSnow(0);
+  updateSparks(0, reduced);
+  renderer.render(scene, camera);
+  UI.update(T);
+  document.body.dataset.stage = stageName(T);
+}
+function stageName(T) {
+  if (T < B.orbStart) return 'gift';
+  if (T < B.burst) return 'spiral';
+  if (T < B.rise) return 'nebula';
+  if (T < B.ribbon) return 'tree';
+  if (T < 11.1) return 'ribbon-heart';
+  return 'greeting';
+}
+function frame(now) {
+  rafId = 0;
+  if (!running) return;
+  const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
+  lastNow = now;
+  const T = storyTime(now);
+  const secs = FREEZE !== null ? FREEZE + 20 : now / 1000;
+  storyUniforms(T, secs);
+  placeScene(T, secs);
+  updateFx(T);
+  updateSnow(dt);
+  updateSparks(dt);
+  if (!drag.id && !reduced) { /* smooth return to auto rotation */
+    const k = clamp01(dt * 2.6);
+    drag.yaw += (0 - drag.yaw) * k; drag.pitch += (0 - drag.pitch) * k;
+  }
+  renderer.render(scene, camera);
+  UI.update(T);
+  const st = stageName(T);
+  if (document.body.dataset.stage !== st) document.body.dataset.stage = st;
+  fpsFrames++;
+  rafId = requestAnimationFrame(frame);
+}
+function ensureLoop() {
+  if (reduced || document.hidden) return;
+  running = true;
+  if (!rafId) { lastNow = performance.now(); rafId = requestAnimationFrame(frame); }
+}
+function stopLoop() { running = false; if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+
+function replay() {
+  startAt = performance.now();
+  clearTimeout(staticTimer);
+  sparkList.length = 0;
+  drag.yaw = drag.pitch = 0;
+  if (reduced) { stopLoop(); render(); } else ensureLoop();
+}
+
+/* ---------- input ---------- */
+function bindInput() {
+  replayBtn.addEventListener('click', replay);
+  snowBtn.addEventListener('click', () => {
+    heavy = !heavy;
+    snowBtn.setAttribute('aria-pressed', String(heavy));
+    if (reduced) { snowBoost = heavy ? 1 : 0; render(); }
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (drag.id !== null) return;
+    drag.id = e.pointerId; drag.x0 = e.clientX; drag.y0 = e.clientY; drag.moved = false;
+    drag.yaw0 = drag.yaw; drag.pitch0 = drag.pitch;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) > 7) drag.moved = true;
+    if (!drag.moved) return;
+    const span = Math.max(320, Math.min(window.innerWidth, window.innerHeight));
+    drag.yaw = Math.max(-0.75, Math.min(0.75, drag.yaw0 + (dx / span) * 1.6));
+    drag.pitch = Math.max(-0.16, Math.min(0.16, drag.pitch0 + (dy / span) * 0.4));
+    if (reduced) render();
+  });
+  const end = (e, cancelled) => {
+    if (e.pointerId !== drag.id) return;
+    const wasClick = !drag.moved && !cancelled;
+    drag.id = null;
+    if (wasClick) launchSpark(e.clientX, e.clientY);
+    if (reduced && drag.moved) { drag.yaw = drag.pitch = 0; render(); }
+    drag.moved = false;
+  };
+  canvas.addEventListener('pointerup', (e) => end(e, false));
+  canvas.addEventListener('pointercancel', (e) => end(e, true));
+  canvas.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      launchSpark(r.left + r.width * 0.47, r.top + r.height * 0.45);
+    }
+  });
+  let resizeQueued = false;
+  const onResize = () => {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => { resizeQueued = false; resize(); });
+  };
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
+  let hiddenAt = 0; /* pause the story while the tab is hidden instead of skipping ahead */
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = performance.now(); stopLoop(); }
+    else { if (hiddenAt) startAt += performance.now() - hiddenAt; hiddenAt = 0; ensureLoop(); }
+  });
+  const onMotion = () => {
+    reduced = motionQuery.matches;
+    if (reduced) { stopLoop(); render(); } else replay();
+  };
+  if (motionQuery.addEventListener) motionQuery.addEventListener('change', onMotion); else motionQuery.addListener(onMotion);
+}
+
+/* ---------- boot ---------- */
+async function loadThree() {
+  let lastError;
+  for (const url of CDN_URLS) {
+    try { return await import(url); } catch (err) { lastError = err; }
+  }
+  throw lastError || new Error('three.js unavailable');
+}
+(async () => {
+  try {
+    THREE = await loadThree();
+    init();
+  } catch (err) {
+    UI.showFallback(err && err.message ? err.message : String(err));
+    return;
+  }
+  if (UI.failed) { /* watchdog fired while the CDN was slow: recover */
+    UI.failed = false;
+    document.getElementById('fallback').classList.remove('is-visible');
+    canvas.style.visibility = '';
+  }
+  UI.booted = true;
+  loader.classList.add('is-hidden');
+  bindInput();
+  startAt = performance.now();
+  fpsSince = startAt;
+  window.__xmas = {
+    fps() { const n = performance.now(); const v = fpsFrames / ((n - fpsSince) / 1000); fpsFrames = 0; fpsSince = n; return v; },
+    time() { return storyTime(performance.now()); },
+    sparks() { return sparkList.length; },
+    drag() { return { yaw: drag.yaw, pitch: drag.pitch }; },
+    loops() { return { running, rafId: !!rafId }; },
+    snow() { return { heavy, boost: snowBoost, drawn: snow.geometry.drawRange.count }; },
+    counts() { return window.__xmasCounts; },
+    project(x, y, z) { const v = new THREE.Vector3(x, y, z).applyMatrix4(world.matrixWorld).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
+  };
+  if (reduced || FREEZE !== null) render(); else ensureLoop();
 })();
 </script>
 </body>
