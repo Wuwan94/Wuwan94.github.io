@@ -345,6 +345,7 @@ let tex, starTex, uniforms;
 let tree, haze, ribbon, ground, heart, glints, gift, snow, stars, fx, fxStars, sparks;
 let orbGlow, orbCore, orbStreak, giftFlash, heartHalo, heartFlare;
 let giftMesh, giftLidMesh, giftMats = [];
+let fireworks, backSnow;
 let reduced = false; /* always play the story (many Android phones report reduced motion) */
 let mode = '';
 let startAt = 0, lastNow = 0, rafId = 0, running = false;
@@ -535,7 +536,7 @@ const TREE_GAIN = 1.25;      /* overall dust brightness (additive) */
 const TA = 4.3;             /* assembly starts: disc is on the ground and at its final radius */
 const DISC_R = 1.4 * TREE_R; /* source disc radius (1.4x the tree's base radius) */
 const TREE_VS = `
-  attribute vec3 aTarget; attribute vec3 aNeb; attribute vec4 aR;
+  attribute vec3 aTarget; attribute vec3 aNeb; attribute vec4 aR; attribute float aShell;
   uniform vec3 uBurst; uniform float uDiscY; uniform float uDiscR; uniform float uDiscRot; uniform float uBreath;
   void main() {
     float T = uT;
@@ -566,20 +567,29 @@ const TREE_VS = `
     float pick = fract(aR.y * 7.13 + aR.z * 3.7);
     vec3 dust = pick < 0.5 ? vec3(0.97, 0.5, 0.71) : (pick < 0.78 ? vec3(0.85, 0.66, 1.0) : vec3(1.0, 0.86, 0.94));
     vec3 col = mix(dust, aColor, e);
-    float depth = farDim(p, ${TREE_R.toFixed(2)});                   // far side -40%
+    float depth = farDim(p, ${TREE_R.toFixed(2)});                   // 1 facing camera, 0 behind
     float twinkle = 0.9 + 0.1 * sin(uTime * (1.5 + aR.x * 3.0) + aR.y * 40.0);
-    float alpha = sat((T - 3.0) * 8.0) * mix(0.6, 1.0, depth) * twinkle * mix(0.42, mix(1.0, uBreath, e), e);
-    emitDust(p, col, aSize * mix(1.7, 1.0, e), alpha * ${TREE_GAIN.toFixed(2)});
+    // volumetric shading: bright outer shell, dimmer core, far side falls off, tier undersides occluded
+    float shellK = mix(0.5, 1.18, aShell);
+    float tierW = fract(h * 7.0);
+    float ao = mix(1.0, 0.6, smoothstep(0.5, 1.0, tierW)) * mix(0.82, 1.0, smoothstep(0.0, 0.3, tierW));
+    vec3 shaded = col * mix(0.42, 1.08, depth) * shellK * mix(1.0, ao, e);
+    shaded = mix(shaded, shaded * vec3(0.82, 0.78, 1.12), (1.0 - depth) * 0.55 * e);  // far side cooler
+    shaded += vec3(1.0, 0.72, 0.85) * pow(aShell, 3.0) * depth * 0.22 * e;            // warm rim on the shell
+    float alpha = sat((T - 3.0) * 8.0) * mix(0.38, 1.0, depth) * twinkle * mix(0.42, mix(1.0, uBreath, e), e);
+    emitDust(p, shaded, aSize * mix(1.7, mix(0.78, 1.14, aShell), e), alpha * ${TREE_GAIN.toFixed(2)});
   }
 `;
 function buildTree(count) {
   const tgt = new Float32Array(count * 3), neb = new Float32Array(count * 3), col = new Float32Array(count * 3);
   const size = new Float32Array(count), r4 = new Float32Array(count * 4), pos = new Float32Array(count * 3);
+  const shell = new Float32Array(count);
   const q = {};
   for (let i = 0; i < count; i++) {
     conePoint(i, q);
     const p = i * 3;
     tgt[p] = q.x; tgt[p + 1] = q.y; tgt[p + 2] = q.z;
+    shell[i] = q.s;
     const na = rand() * Math.PI * 2, nr = rr(0.6, 5.2) * Math.pow(rand(), 0.5);
     neb[p] = Math.cos(na) * nr; neb[p + 1] = gauss() * 1.1 - 0.4; neb[p + 2] = Math.sin(na) * nr * 0.9;
     r4[i * 4] = rand(); r4[i * 4 + 1] = rand(); r4[i * 4 + 2] = rand(); r4[i * 4 + 3] = rand();
@@ -589,7 +599,7 @@ function buildTree(count) {
     col[p] *= shadeK; col[p + 1] *= shadeK; col[p + 2] *= shadeK;
     size[i] = rr(0.42, 1.0) * CSS_PX;                 /* finer grain, density from count */
   }
-  return geometry({ position: [pos, 3], aTarget: [tgt, 3], aNeb: [neb, 3], aR: [r4, 4], aColor: [col, 3], aSize: [size, 1] }, count);
+  return geometry({ position: [pos, 3], aTarget: [tgt, 3], aNeb: [neb, 3], aR: [r4, 4], aShell: [shell, 1], aColor: [col, 3], aSize: [size, 1] }, count);
 }
 
 /* ---------- haze: a few large faint sprites inside the crown = cheap bloom ---------- */
@@ -766,7 +776,7 @@ function buildGift(count) {
       if (f === 4) { x = a * w; z = rr(-0.5, 0.5) * d; y = y0 + h; }
       else { y = y0 + b * h; const s = a; if (f < 2) { x = s * w; z = (f ? 0.5 : -0.5) * d; } else { z = s * d; x = (f === 2 ? 0.5 : -0.5) * w; } }
       const onRibbon = Math.abs(x) < 0.07 || Math.abs(z) < 0.07;
-      push(x, y, z, onRibbon ? (rand() < 0.5 ? HEX.pink : HEX.rose) : (rand() < 0.75 ? HEX.white : HEX.lilac), lid);
+      push(x, y, z, onRibbon ? (rand() < 0.55 ? 0x2e9e5b : 0xffd98a) : (rand() < 0.7 ? 0xd43a3a : HEX.white), lid);
     }
   };
   const nBase = Math.floor(count * 0.55), nLid = Math.floor(count * 0.25), nBow = count - nBase - nLid;
@@ -776,7 +786,7 @@ function buildGift(count) {
     const side = i % 2 ? 1 : -1, t = rand() * Math.PI * 2, knot = rand() < 0.15;
     const x = knot ? rr(-0.05, 0.05) : side * (0.16 + 0.15 * Math.cos(t));
     const y = H + LH + (knot ? rr(0, 0.07) : 0.12 + 0.11 * Math.sin(t));
-    push(x, y, rr(-0.04, 0.04), rand() < 0.4 ? HEX.white : HEX.pink, 1);
+    push(x, y, rr(-0.04, 0.04), rand() < 0.45 ? 0x2e9e5b : 0xffd98a, 1);
   }
   const n = lids.length;
   const pos = new Float32Array(pts), col = new Float32Array(n * 3), size = new Float32Array(n), lid = new Float32Array(lids);
@@ -790,12 +800,24 @@ function wrapTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 512;
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 512, 512);
-  grad.addColorStop(0, '#f58fc0'); grad.addColorStop(0.55, '#ec6cab'); grad.addColorStop(1, '#cf4f93');
+  grad.addColorStop(0, '#d63a3a'); grad.addColorStop(0.55, '#c1272d'); grad.addColorStop(1, '#961e24');
   g.fillStyle = grad; g.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {          /* polka dots */
-    g.globalAlpha = (x + y) % 2 ? 0.4 : 0.75;
-    g.fillStyle = '#ffe3f2';
-    g.beginPath(); g.arc(x * 64 + ((y % 2) * 32) + 16, y * 64 + 32, 9, 0, 7); g.fill();
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {          /* gold stars + dots */
+    const cx = x * 64 + ((y % 2) * 32) + 16, cy = y * 64 + 32;
+    g.fillStyle = '#ffd98a';
+    if ((x + y) % 2) {
+      g.globalAlpha = 0.85;
+      g.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = k * Math.PI / 5 - Math.PI / 2, r = k % 2 ? 5 : 12;
+        const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+        k ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      g.closePath(); g.fill();
+    } else {
+      g.globalAlpha = 0.55;
+      g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill();
+    }
   }
   for (let i = 0; i < 200; i++) {                                     /* faint paper sparkle */
     g.globalAlpha = 0.12 + Math.random() * 0.3; g.fillStyle = '#ffffff';
@@ -814,15 +836,19 @@ function buildGiftMesh() {
   const bodyMat = new THREE.MeshPhysicalMaterial({
     map: paper, roughness: 0.42, metalness: 0,
     clearcoat: 0.85, clearcoatRoughness: 0.28,          /* laminated wrapping paper sheen */
-    sheen: 0.5, sheenColor: new THREE.Color(0xffc2e2),
+    sheen: 0.5, sheenColor: new THREE.Color(0xffb3a0),
     envMapIntensity: 0.85, transparent: true
   });
   const lidMat = bodyMat.clone(); lidMat.roughness = 0.36;
   const ribbonMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffd98a, metalness: 0.92, roughness: 0.24,  /* metallic gold satin */
+    color: 0x1e7a46, metalness: 0.75, roughness: 0.28,  /* emerald satin ribbon */
     clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 1.5, transparent: true
   });
-  giftMats = [bodyMat, lidMat, ribbonMat];
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffd98a, metalness: 0.95, roughness: 0.2,
+    clearcoat: 0.6, clearcoatRoughness: 0.18, envMapIntensity: 1.6, transparent: true
+  });
+  giftMats = [bodyMat, lidMat, ribbonMat, goldMat];
   const root = new THREE.Group();
   const add = (parent, geo, mat, x, y, z) => {
     const m = new THREE.Mesh(geo, mat);
@@ -851,7 +877,7 @@ function buildGiftMesh() {
     const tail = add(lid, new THREE.BoxGeometry(rw * 0.82, 0.3, rt), ribbonMat, side * 0.12, bowY - 0.1, 0.05);
     tail.rotation.set(0.5, 0, side * 0.55);
   }
-  const knot = add(lid, new THREE.SphereGeometry(0.068, 24, 18), ribbonMat, 0, bowY + 0.045, 0);
+  const knot = add(lid, new THREE.SphereGeometry(0.068, 24, 18), goldMat, 0, bowY + 0.045, 0);
   knot.scale.set(1.15, 0.8, 0.9);
   root.add(lid);
   giftLidMesh = lid;
@@ -917,7 +943,7 @@ function flush(c, n) {
     a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true;
   }
 }
-const FX_TRAIL = 900, FX_SPARKLE = 150, FX_RING = 360, FX_STARS = 26;
+const FX_TRAIL = 3000, FX_SPARKLE = 800, FX_RING = 1100, FX_STARS = 64;
 const fxSeeds = [];
 const tmpV = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
 function updateFx(T) {
@@ -929,16 +955,30 @@ function updateFx(T) {
     const p = n * 3; fx.pos[p] = x; fx.pos[p + 1] = y; fx.pos[p + 2] = z;
     C[p] = hex[0]; C[p + 1] = hex[1]; C[p + 2] = hex[2]; fx.size[n] = s; fx.alpha[n] = a; n++;
   };
-  const white = [1, 0.94, 0.97], pink = [1, 0.59, 0.8], lilac = [0.85, 0.7, 1];
+  const white = [1, 0.94, 0.97], pink = [1, 0.59, 0.8], lilac = [0.85, 0.7, 1], gold = [1, 0.85, 0.54];
   if (T >= B.orbStart && T < B.orbEnd + 0.15) {
     const u = orbU(T);
     const fade = 1 - ease(B.orbEnd, B.orbEnd + 0.15, T);
-    for (let i = 0; i < FX_TRAIL; i++) {          /* continuous fading trail */
+    for (let i = 0; i < FX_TRAIL; i++) {          /* twin helix trails winding around the orb path */
       const k = i / FX_TRAIL;
-      const ut = u - k * 0.8;
+      const ut = u - k * 0.85;
       if (ut < 0) break;
       orbPath(ut, tmpV);
-      put(tmpV.x, tmpV.y, tmpV.z, k < 0.12 ? white : pink, 0.075 * (1 - k * 0.45), Math.pow(1 - k, 1.2) * fade);
+      const strand = i % 2 ? 1 : -1;
+      const wob = Math.sin(ut * 46 + strand * Math.PI) * 0.14 * (0.3 + k);
+      const wobY = Math.cos(ut * 46 + strand * Math.PI) * 0.1 * (0.3 + k);
+      const col = k < 0.1 ? white : (strand > 0 ? pink : (k < 0.55 ? gold : lilac));
+      put(tmpV.x + wob, tmpV.y + wobY, tmpV.z + wob * 0.6, col,
+        0.08 * (1 - k * 0.4), Math.pow(1 - k, 1.15) * fade * 0.95);
+    }
+    for (let i = 0; i < 260; i++) {               /* halo dust orbiting the orb itself */
+      const sd = fxSeeds[i % FX_SPARKLE];
+      const a = T * (2.6 + sd.w * 2.2) + sd.a * 6.2831;
+      const r = 0.22 + sd.w * 0.5 + 0.08 * Math.sin(T * 5 + sd.a * 20);
+      orbPath(u, tmpV);
+      put(tmpV.x + Math.cos(a) * r, tmpV.y + Math.sin(a * 1.7 + sd.y) * r * 0.55, tmpV.z + Math.sin(a) * r,
+        sd.w < 0.4 ? gold : (sd.w < 0.75 ? white : pink), 0.055 + sd.w * 0.05,
+        (0.35 + 0.65 * Math.abs(Math.sin(T * 6 + sd.a * 30))) * fade);
     }
     for (let i = 0; i < FX_SPARKLE; i++) {        /* star dust shed from the orb, drifting down */
       const sd = fxSeeds[i];
@@ -947,8 +987,9 @@ function updateFx(T) {
       if (ut < 0) continue;
       orbPath(ut, tmpV);
       const fall = age * age * 0.9;
-      put(tmpV.x + sd.x * age, tmpV.y - fall + sd.y * 0.2, tmpV.z + sd.z * age, sd.w < 0.5 ? white : lilac,
-        0.07 + sd.w * 0.07, (1 - age) * (0.5 + 0.5 * Math.sin(T * 14 + sd.w * 30)) * fade);
+      put(tmpV.x + sd.x * age * 1.5, tmpV.y - fall * 1.35 + sd.y * 0.25, tmpV.z + sd.z * age * 1.5,
+        sd.w < 0.35 ? white : (sd.w < 0.65 ? gold : lilac),
+        0.06 + sd.w * 0.08, (1 - age) * (0.55 + 0.45 * Math.sin(T * 14 + sd.w * 30)) * fade);
     }
     let m = 0;                                     /* cross-flare stars left along the path */
     for (let i = 0; i < FX_STARS; i++) {
@@ -967,11 +1008,17 @@ function updateFx(T) {
   }
   if (T >= B.burst && T < B.burst + 0.85) {        /* horizontal shock ring at the burst */
     const k = (T - B.burst) / 0.85;
-    const R = 0.3 + 3.9 * (1 - Math.pow(1 - k, 2.4));
-    for (let i = 0; i < FX_RING; i++) {
-      const a = i / FX_RING * Math.PI * 2 + fxSeeds[i % FX_SPARKLE].w;
-      const j = fxSeeds[i % FX_SPARKLE];
-      put(Math.cos(a) * R * (1 + j.x * 0.04), BURST_Y + j.y * 0.08, Math.sin(a) * R * (1 + j.z * 0.04), i % 4 ? pink : white, 0.06, (1 - k) * 0.85);
+    for (let ring = 0; ring < 2; ring++) {        /* twin shock rings, second one delayed */
+      const kk = ring ? clamp01((T - B.burst - 0.16) / 0.85) : k;
+      if (kk <= 0) continue;
+      const R = 0.3 + 3.9 * (1 - Math.pow(1 - kk, 2.4));
+      const nRing = Math.floor(FX_RING / 2);
+      for (let i = 0; i < nRing; i++) {
+        const a = i / nRing * Math.PI * 2 + fxSeeds[i % FX_SPARKLE].w;
+        const j = fxSeeds[i % FX_SPARKLE];
+        put(Math.cos(a) * R * (1 + j.x * 0.05), BURST_Y + j.y * 0.1 + ring * 0.14, Math.sin(a) * R * (1 + j.z * 0.05),
+          i % 4 ? (ring ? gold : pink) : white, 0.065, (1 - kk) * 0.9);
+      }
     }
   }
   flush(fx, n);
@@ -1022,6 +1069,96 @@ function updateSparks(dt, frozen = false) {
     n++;
   }
   flush(sparks, n);
+}
+
+
+/* ---------- behind the tree, once it stands: drifting back-snow + fireworks ---------- */
+const BACKSNOW_VS = `
+  attribute vec4 aS; uniform float uBackSnowA;
+  void main() {
+    vec3 p = position;
+    float fall = mod(p.y - uTime * (0.32 + aS.w * 0.4), 17.0);
+    p.y = fall;
+    p.x += sin(uTime * (0.35 + aS.w * 0.5) + aS.w * 40.0) * 0.8 + uTime * 0.05;
+    p.x = mod(p.x + 17.0, 34.0) - 17.0;
+    float depthK = clamp((-p.z - 5.0) / 11.0, 0.0, 1.0);
+    emit(p, aColor, aSize, uBackSnowA * mix(0.75, 0.3, depthK) * (0.85 + 0.15 * sin(uTime * 2.6 + aS.w * 36.0)));
+  }
+`;
+function buildBackSnow(count) {
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+  const size = new Float32Array(count), s = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = rr(-17, 17); pos[i * 3 + 1] = rr(0, 17); pos[i * 3 + 2] = rr(-16, -5);
+    s[i * 4] = rand(); s[i * 4 + 1] = rand(); s[i * 4 + 2] = rand(); s[i * 4 + 3] = rand();
+    colorArr(rand() < 0.85 ? HEX.white : HEX.lilac, col, i * 3);
+    size[i] = rr(0.035, 0.085);
+  }
+  return geometry({ position: [pos, 3], aS: [s, 4], aColor: [col, 3], aSize: [size, 1] }, count);
+}
+const fwList = [];
+let fwTimer = 0.6, fwSeeded = false;
+const FW_PALETTES = [
+  [[1, 0.59, 0.8], [1, 0.85, 0.54], [1, 0.94, 0.97]],     /* pink / gold / white */
+  [[0.85, 0.7, 1], [1, 0.72, 0.88], [1, 0.94, 0.97]],     /* lilac / pink / white */
+  [[1, 0.35, 0.35], [1, 0.85, 0.54], [0.35, 0.85, 0.55]]  /* christmas red / gold / green */
+];
+function launchFirework() {
+  const cx = rr(-11, 11), cy = rr(8.6, 13.2), cz = rr(-13.5, -7.5);
+  const palette = FW_PALETTES[Math.floor(rand() * FW_PALETTES.length)];
+  const amount = Math.floor(rr(380, 640));
+  const ring = rand() < 0.3;                                /* occasional ring burst */
+  const tilt = rr(-0.5, 0.5);
+  for (let i = 0; i < amount; i++) {
+    let vx, vy, vz;
+    if (ring) {
+      const a = (i / amount) * Math.PI * 2, sp = rr(2.3, 2.7);
+      vx = Math.cos(a) * sp; vy = Math.sin(a) * sp * Math.cos(tilt); vz = Math.sin(a) * sp * Math.sin(tilt) * 0.4;
+    } else {
+      const a = rand() * Math.PI * 2, e = rr(-1, 1), pl = Math.sqrt(Math.max(0.02, 1 - e * e));
+      const sp = rr(1.1, 3.4) * (rand() < 0.75 ? 1 : rr(0.3, 0.6));
+      vx = Math.cos(a) * pl * sp; vy = e * sp + 0.35; vz = Math.sin(a) * pl * sp * 0.55;
+    }
+    fwList.push({ x: cx, y: cy, z: cz, vx, vy, vz, age: 0, life: rr(1.5, 2.5),
+      s: rr(0.07, 0.15), c: palette[Math.floor(rand() * palette.length)], tw: rand() * 30 });
+  }
+  if (fwList.length > 7000) fwList.splice(0, fwList.length - 7000);
+}
+function updateFireworks(dt, T) {
+  if (FREEZE !== null && !fwSeeded && T > 7.2) {           /* verification freeze: show bursts mid-flight */
+    fwSeeded = true;
+    for (let i = 0; i < 3; i++) launchFirework();
+    for (let step = 0; step < 36; step++) stepFireworks(1 / 60);
+  }
+  if (!reduced && FREEZE === null && T > 7.2) {
+    fwTimer -= dt;
+    if (fwTimer <= 0) {
+      launchFirework();
+      if (rand() < 0.35) launchFirework();                 /* sometimes a double */
+      fwTimer = rr(1.5, 3.1);
+    }
+  }
+  if (dt > 0) stepFireworks(dt);
+  let n = 0;
+  for (const f of fwList) {
+    const p = n * 3, life = 1 - f.age / f.life;
+    fireworks.pos[p] = f.x; fireworks.pos[p + 1] = f.y; fireworks.pos[p + 2] = f.z;
+    fireworks.col[p] = f.c[0]; fireworks.col[p + 1] = f.c[1]; fireworks.col[p + 2] = f.c[2];
+    fireworks.size[n] = f.s * (0.45 + life * 0.75);
+    fireworks.alpha[n] = Math.pow(life, 1.05) * (0.8 + 0.2 * Math.sin(f.age * 26 + f.tw));
+    n++;
+  }
+  flush(fireworks, n);
+}
+function stepFireworks(dt) {
+  for (let i = fwList.length - 1; i >= 0; i--) {
+    const f = fwList[i];
+    f.age += dt;
+    if (f.age >= f.life) { fwList.splice(i, 1); continue; }
+    const drag = Math.pow(0.24, dt);
+    f.vx *= drag; f.vz *= drag; f.vy = f.vy * drag - 1.55 * dt;
+    f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
+  }
 }
 
 /* ---------- camera choreography (story frame, base vertical FOV 36 deg) ---------- */
@@ -1078,15 +1215,16 @@ function storyUniforms(T, now) {
   U.uHeart.value = clamp01((T - B.heart) / (B.heartDone - B.heart)) * 1.0;
   U.uHaze.value = ease(6.5, 10.0, T) * 0.5;
   U.uHeartFx.value = ease(B.heart + 0.3, B.heartDone + 0.4, T);
+  U.uBackSnowA.value = ease(6.0, 8.2, T) * 0.95;   /* back-snow drifts in behind the standing tree */
 }
 
 function placeScene(T, now) {
   /* gift: breathing, slow turn; shrinks to a small keepsake at the tree base later */
   const breathe = reduced ? 1 : 1 + 0.03 * Math.sin(now * 3.2);
   const late = T > 5;
-  giftGroup.scale.setScalar(late ? 0.5 : breathe);
+  giftGroup.scale.setScalar(late ? 0.78 : breathe);
   giftGroup.rotation.y = late ? -0.5 : -0.55 + T * 0.35;
-  giftGroup.position.set(0, 0, late ? TREE_R * 1.02 : 0.2);   /* late: small keepsake at the front of the base, centred */
+  giftGroup.position.set(late ? 0.85 : 0, 0, late ? TREE_R * 0.94 : 0.2);   /* late: gift under the tree, front-right of the trunk */
   giftGroup.visible = T < 1.45 || T > 5.5;
   { /* solid gift follows the same beats: lid lifts, then shrinks into the orb; late = keepsake */
     const lidK = T > 5 ? 0 : ease(B.giftLid, B.giftLid + 0.22, T);
@@ -1106,7 +1244,7 @@ function placeScene(T, now) {
   orbGlow.position.set(v.x, v.y, v.z); orbCore.position.copy(orbGlow.position); orbStreak.position.copy(orbGlow.position);
   orbGlow.material.opacity = orbOn * 0.85 * flick; orbCore.material.opacity = orbOn;
   orbStreak.material.opacity = orbOn * 0.7;
-  orbGlow.scale.setScalar(1.6 + 0.3 * Math.sin(now * 6));
+  orbGlow.scale.setScalar(2.1 + 0.45 * Math.sin(now * 6));
   orbGlow.visible = orbCore.visible = orbStreak.visible = orbOn > 0.002;
   const flash = ease(0.38, 0.72, T) * (1 - ease(0.85, 1.25, T)) + (1 - ease(B.burst, B.burst + 0.5, T)) * ease(B.burst - 0.05, B.burst, T) * 1.4;
   giftFlash.material.opacity = Math.min(1, flash);
@@ -1157,7 +1295,7 @@ function updateSnow(dt) {
    Auto-degrade draws a prefix of the (randomly ordered) buffer: x0.7, then x0.5 with DPR <= 1.25.
    Whole scene incl. CPU fx/sparks stays under 100,000 points (see __xmas.counts().total). */
 const TREE_DUST = 150000, COMPACT_SCALE = 0.72;
-const CPU_POINTS = 900 + 150 + 360 + 26 + 1400; /* FX_TRAIL + FX_SPARKLE + FX_RING + FX_STARS + SPARK_MAX */
+const CPU_POINTS = 3000 + 800 + 1100 + 64 + 1400; /* FX_TRAIL + FX_SPARKLE + FX_RING + FX_STARS + SPARK_MAX */
 function countsFor(W, H) {
   const small = Math.min(W, H) < 520;
   const portrait = W / H < 1;
@@ -1258,7 +1396,7 @@ function init() {
     uPx: f(800), uDpr: f(1), uT: f(0), uTime: f(0), uBurst: f(new THREE.Vector3(0, BURST_Y, 0)),
     uDiscY: f(0), uDiscR: f(4), uDiscRot: f(0), uRot: f(0), uRib: f(0), uRibA: f(0), uHeart: f(0), uHeartFx: f(0), uBreath: f(1),
     uHaze: f(0), uLid: f(0), uConv: f(0), uConvTo: f(new THREE.Vector3(0, 0.95, 0.25)), uGiftA: f(0),
-    uFall: f(0), uWind: f(0), uTanH: f(0.3), uAspect: f(1.7), uSnowA: f(1)
+    uFall: f(0), uWind: f(0), uTanH: f(0.3), uAspect: f(1.7), uSnowA: f(1), uBackSnowA: f(0)
   };
   world = new THREE.Group(); scene.add(world);
   treeGroup = new THREE.Group(); world.add(treeGroup);
@@ -1303,6 +1441,15 @@ function init() {
   }
   giftMesh = buildGiftMesh();
   giftGroup.add(giftMesh);
+  { /* soft light pool under the tree, grounds the volume */
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5),
+      new THREE.MeshBasicMaterial({ map: tex, color: 0xff8fc7, transparent: true, opacity: 0.16,
+        depthWrite: false, blending: THREE.AdditiveBlending }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = 0.02;
+    pool.renderOrder = 1;
+    world.add(pool);
+  }
   stars = points(STAR_VS, {}, camera, 0);
   snow = points(SNOW_VS, {}, camera, 9);
   ground = points(GROUND_VS, {}, treeGroup, 2, tex, DUST_FS);
@@ -1316,7 +1463,10 @@ function init() {
   fx = cpuCloud(FX_TRAIL + FX_SPARKLE + FX_RING, 6); scene.add(fx.pts);
   fxStars = cpuCloud(FX_STARS, 6, starTex); scene.add(fxStars.pts);
   sparks = cpuCloud(SPARK_MAX, 8); scene.add(sparks.pts);
-  for (let i = 0; i < FX_SPARKLE; i++) fxSeeds.push({ a: rand(), x: rr(-0.5, 0.5), y: rr(-1, 1), z: rr(-0.5, 0.5), w: rand() });
+  fireworks = cpuCloud(7000, 1); world.add(fireworks.pts);   /* behind the tree (tree order 3) */
+  backSnow = points(BACKSNOW_VS, {}, world, 1);
+  swapGeometry(backSnow, buildBackSnow(3400));
+  for (let i = 0; i < FX_SPARKLE; i++) fxSeeds.push({ a: rand(), x: rr(-0.7, 0.7), y: rr(-1, 1), z: rr(-0.7, 0.7), w: rand() });
   const streakTex = streakTexture();
   orbGlow = sprite(tex, 0xff9fd2, 1.6, 1.6, 7);
   orbCore = sprite(tex, 0xffffff, 0.5, 0.5, 7);
@@ -1342,6 +1492,7 @@ function render() {
   placeScene(T, secs);
   updateFx(T);
   updateSnow(0);
+  updateFireworks(0, T);
   updateSparks(0, reduced);
   renderer.render(scene, camera);
   UI.update(T);
@@ -1366,6 +1517,7 @@ function frame(now) {
   placeScene(T, secs);
   updateFx(T);
   updateSnow(dt);
+  updateFireworks(dt, T);
   updateSparks(dt);
   if (!drag.id && !reduced) { /* smooth return to auto rotation */
     const k = clamp01(dt * 2.6);
@@ -1390,6 +1542,7 @@ function replay() {
   startAt = performance.now();
   clearTimeout(staticTimer);
   sparkList.length = 0;
+  fwList.length = 0; fwTimer = 0.6;
   drag.yaw = drag.pitch = 0;
   UI.update(reduced ? B.final : 0);   /* reset code panel + greeting at once, not on the next frame */
   if (reduced) { stopLoop(); render(); } else ensureLoop();
