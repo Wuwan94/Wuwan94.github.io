@@ -345,7 +345,7 @@ let tex, starTex, uniforms;
 let tree, haze, ribbon, ground, heart, glints, gift, snow, stars, fx, fxStars, sparks;
 let orbGlow, orbCore, orbStreak, giftFlash, heartHalo, heartFlare;
 let giftMesh, giftLidMesh, giftMats = [];
-let fireworks, backSnow, trunk, lightString, baubles, baubleMat;
+let fireworks, backSnow, trunk, lightString;
 let reduced = false; /* always play the story (many Android phones report reduced motion) */
 let mode = '';
 let startAt = 0, lastNow = 0, rafId = 0, running = false;
@@ -622,7 +622,7 @@ function buildHaze(count) {
   return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1] }, count);
 }
 
-/* ---------- trunk, baubles and light strings: the dressed pine ---------- */
+/* ---------- trunk and light strings: the dressed pine ---------- */
 const TRUNK_VS = `
   void main() {
     float on = sat((uT - 4.4) / 1.6);
@@ -667,32 +667,6 @@ function buildLights(count) {                             /* two counter-wound s
     u[i] = t; ph[i] = strand * 0.5 + (i % 6) / 6;
   }
   return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aU: [u, 1], aPh: [ph, 1] }, count);
-}
-function buildBaubles() {                                 /* glossy ornaments hanging on the shell */
-  const count = 260;
-  const mat = new THREE.MeshPhysicalMaterial({
-    roughness: 0.14, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.08,
-    envMapIntensity: 1.6, transparent: true, opacity: 0
-  });
-  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 16), mat, count);
-  const palette = [0xd7263d, 0xffd98a, 0x1e7a46, 0xff8fc7, 0xf4f1ea, 0xc1272d];
-  const m = new THREE.Matrix4(), q = {}, col = new THREE.Color();
-  let placed = 0, guard = 0;
-  while (placed < count && guard++ < count * 30) {
-    conePoint(placed * 13 + guard, q, 0.9);
-    if (q.y < 0.75 || q.y > TREE_H * 0.9) continue;
-    const r = rr(0.075, 0.135);
-    m.makeScale(r, r * 1.08, r);
-    m.setPosition(q.x * 1.015, q.y - 0.07, q.z * 1.015);
-    mesh.setMatrixAt(placed, m);
-    mesh.setColorAt(placed, col.setHex(palette[placed % palette.length]));
-    placed++;
-  }
-  mesh.count = placed;
-  mesh.castShadow = true;
-  mesh.renderOrder = 5;
-  baubleMat = mat;
-  return mesh;
 }
 
 /* ---------- ribbon: continuous glowing band + companion sparks lit along its progress ---------- */
@@ -1498,8 +1472,7 @@ function placeScene(T, now) {
   ribbon.visible = T >= B.ribbon - 0.05;
   trunk.visible = T >= 4.4;
   lightString.visible = T >= 5.6;
-  baubles.visible = T >= 5.8;
-  if (baubleMat) baubleMat.opacity = ease(5.8, 7.4, T);
+
   glints.visible = T >= TA + 1.5;
   tree.visible = T >= B.burst;
   haze.visible = T >= 6.5;
@@ -1696,8 +1669,7 @@ function init() {
   swapGeometry(trunk, buildTrunk(3200));
   lightString = points(LIGHTS_VS, {}, treeGroup, 5, tex, DUST_FS);
   swapGeometry(lightString, buildLights(3400));
-  baubles = buildBaubles();
-  treeGroup.add(baubles);
+
   gift = points(GIFT_VS, {}, giftGroup, 3);
   fx = cpuCloud(FX_TRAIL + FX_SPARKLE + FX_RING, 6); scene.add(fx.pts);
   fxStars = cpuCloud(FX_STARS, 6, starTex); scene.add(fxStars.pts);
