@@ -331,7 +331,7 @@ const B = {
   burst: 3.0, discDown: 3.85, discShrink: 4.3, rise: 4.75, treeDone: 7.1,
   ribbon: 8.8, ribbonDone: 10.25, heart: 10.15, heartDone: 10.95, final: UI.T_FINAL
 };
-const TREE_H = 7.4, TREE_R = 3.3, HEART_Y = 8.02, BURST_Y = 7.9, BASE_FOV = 36;
+const TREE_H = 8.8, TREE_R = 4.0, HEART_Y = 9.5, BURST_Y = 9.3, BASE_FOV = 36;
 const HEX = { white: 0xfff0f7, pink: 0xff96cd, rose: 0xf77fb4, berry: 0xc2437e, lilac: 0xd8b4fe };
 
 const canvas = document.getElementById('c');
@@ -345,7 +345,7 @@ let tex, starTex, uniforms;
 let tree, haze, ribbon, ground, heart, glints, gift, snow, stars, fx, fxStars, sparks;
 let orbGlow, orbCore, orbStreak, giftFlash, heartHalo, heartFlare;
 let giftMesh, giftLidMesh, giftMats = [];
-let fireworks, backSnow;
+let fireworks, backSnow, trunk, lightString, baubles, baubleMat;
 let reduced = false; /* always play the story (many Android phones report reduced motion) */
 let mode = '';
 let startAt = 0, lastNow = 0, rafId = 0, running = false;
@@ -376,7 +376,7 @@ function tierInfo(y) {
   const k = Math.min(6, Math.floor(u * 7));
   const w = u * 7 - k;                                    /* 0 at tier bottom, 1 at tier top */
   const env = TREE_R * (1 - u) + 0.06;
-  const skirt = 0.58 + 0.42 * Math.pow(1 - w, 1.8);        /* saw-tooth: each tier flares at its bottom edge */
+  const skirt = 0.5 + 0.5 * Math.pow(1 - w, 2.0);        /* saw-tooth: each tier flares at its bottom edge */
   return { k, w, r: env * skirt };
 }
 
@@ -524,15 +524,15 @@ function conePoint(i, out, sMin = 0) {
   do { y = TREE_H * rand(); ti = tierInfo(y); } while (rand() > Math.pow(ti.r / (TREE_R + 0.06), 1.6));
   const s = Math.max(sMin, rand() < EDGE_SHARE ? rr(0.85, 1.0) : 0.85 * Math.sqrt(rand()));
   const a = i * GOLDEN + rr(-0.03, 0.03);
-  const R = ti.r * s * (1 + 0.06 * Math.cos(a * 9 + ti.k * 1.7));
+  const R = ti.r * s * (1 + 0.1 * Math.cos(a * 11 + ti.k * 2.3) + 0.04 * Math.cos(a * 23 - ti.k));
   out.x = Math.cos(a) * R; out.z = Math.sin(a) * R;
-  out.y = Math.max(0.02, y - s * s * 0.32 * (1 - ti.w));   /* outer needles droop to the tier's saw-tooth edge */
+  out.y = Math.max(0.02, y - s * s * 0.48 * (1 - ti.w));   /* outer needles droop to the tier's saw-tooth edge */
   out.s = s;
   return out;
 }
 
 /* ---------- tree: one cloud that is nebula -> disc -> pine (all motion on the GPU) ---------- */
-const TREE_GAIN = 1.25;      /* overall dust brightness (additive) */
+const TREE_GAIN = 1.22;      /* overall dust brightness (additive) */
 const TA = 4.3;             /* assembly starts: disc is on the ground and at its final radius */
 const DISC_R = 1.4 * TREE_R; /* source disc radius (1.4x the tree's base radius) */
 const TREE_VS = `
@@ -568,7 +568,10 @@ const TREE_VS = `
     vec3 dust = pick < 0.5 ? vec3(0.97, 0.5, 0.71) : (pick < 0.78 ? vec3(0.85, 0.66, 1.0) : vec3(1.0, 0.86, 0.94));
     vec3 col = mix(dust, aColor, e);
     float depth = farDim(p, ${TREE_R.toFixed(2)});                   // 1 facing camera, 0 behind
-    float twinkle = 0.9 + 0.1 * sin(uTime * (1.5 + aR.x * 3.0) + aR.y * 40.0);
+    float twinkle = 0.9 + 0.1 * sin(uTime * (1.5 + aR.x * 3.0) + aR.y * 40.0)
+      + pow(0.5 + 0.5 * sin(uTime * 7.0 + aR.x * 90.0), 6.0) * 0.4 * aShell * e;   /* needle glints */
+    vec2 swayDir = length(p.xz) > 0.01 ? normalize(p.xz) : vec2(0.0);
+    p.xz += swayDir * sin(uTime * 1.25 + aTarget.y * 2.1 + aR.y * 6.28) * 0.022 * aShell * e;  /* branch tips in the wind */
     // volumetric shading: bright outer shell, dimmer core, far side falls off, tier undersides occluded
     float shellK = mix(0.5, 1.18, aShell);
     float tierW = fract(h * 7.0);
@@ -576,7 +579,7 @@ const TREE_VS = `
     vec3 shaded = col * mix(0.42, 1.08, depth) * shellK * mix(1.0, ao, e);
     shaded = mix(shaded, shaded * vec3(0.82, 0.78, 1.12), (1.0 - depth) * 0.55 * e);  // far side cooler
     shaded += vec3(1.0, 0.72, 0.85) * pow(aShell, 3.0) * depth * 0.22 * e;            // warm rim on the shell
-    float alpha = sat((T - 3.0) * 8.0) * mix(0.38, 1.0, depth) * twinkle * mix(0.42, mix(1.0, uBreath, e), e);
+    float alpha = sat((T - 3.0) * 8.0) * mix(0.46, 1.0, depth) * twinkle * mix(0.42, mix(1.0, uBreath, e), e);
     emitDust(p, shaded, aSize * mix(1.7, mix(0.78, 1.14, aShell), e), alpha * ${TREE_GAIN.toFixed(2)});
   }
 `;
@@ -593,11 +596,15 @@ function buildTree(count) {
     const na = rand() * Math.PI * 2, nr = rr(0.6, 5.2) * Math.pow(rand(), 0.5);
     neb[p] = Math.cos(na) * nr; neb[p + 1] = gauss() * 1.1 - 0.4; neb[p + 2] = Math.sin(na) * nr * 0.9;
     r4[i * 4] = rand(); r4[i * 4 + 1] = rand(); r4[i * 4 + 2] = rand(); r4[i * 4 + 3] = rand();
-    const hex = rand() < 0.04 ? 0xffd98a : dustHex(rand());   /* warm gold flecks */
+    const roll = rand();
+    const hex = q.s < 0.45 && roll < 0.34 ? (roll < 0.17 ? 0x1e6b4a : 0x2e8b5e)   /* pine-green core */
+      : roll < 0.05 ? 0xffd98a                                                    /* warm gold flecks */
+      : roll < 0.065 ? 0xe63946                                                   /* holly-berry flecks */
+      : dustHex(rand());
     colorArr(hex, col, p);
     const shadeK = 0.8 + 0.34 * (q.y / TREE_H);               /* crown catches more light */
     col[p] *= shadeK; col[p + 1] *= shadeK; col[p + 2] *= shadeK;
-    size[i] = rr(0.42, 1.0) * CSS_PX;                 /* finer grain, density from count */
+    size[i] = rr(0.44, 1.02) * CSS_PX;                 /* finer grain, density from count */
   }
   return geometry({ position: [pos, 3], aTarget: [tgt, 3], aNeb: [neb, 3], aR: [r4, 4], aShell: [shell, 1], aColor: [col, 3], aSize: [size, 1] }, count);
 }
@@ -613,6 +620,79 @@ function buildHaze(count) {
     size[i] = rr(0.62, 0.95);
   }
   return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1] }, count);
+}
+
+/* ---------- trunk, baubles and light strings: the dressed pine ---------- */
+const TRUNK_VS = `
+  void main() {
+    float on = sat((uT - 4.4) / 1.6);
+    emit(position, aColor, aSize, on * 0.85 * mix(0.4, 1.0, farDim(position, 0.4)));
+  }
+`;
+function buildTrunk(count) {
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const y = Math.pow(rand(), 0.8) * 1.35;
+    const r = (0.3 - y * 0.11) * Math.sqrt(rand());
+    const a = rand() * Math.PI * 2;
+    pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = y; pos[i * 3 + 2] = Math.sin(a) * r;
+    colorArr(rand() < 0.5 ? 0x6b4226 : 0x8a5a33, col, i * 3, -0.25);
+    size[i] = rr(0.5, 1.05) * CSS_PX * 1.6;
+  }
+  return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1] }, count);
+}
+const LIGHTS_VS = `
+  attribute float aU; attribute float aPh;
+  void main() {
+    float on = sat((uT - 5.6) / 1.5);
+    float chase = 0.68 + 0.62 * pow(0.5 + 0.5 * sin(uTime * 2.7 - aU * 46.0 + aPh * 6.2831), 3.0);
+    float breathe = 0.85 + 0.15 * sin(uTime * 3.1 + aPh * 40.0);
+    emit(position, aColor, aSize * (0.85 + 0.3 * chase),
+      on * chase * breathe * mix(0.3, 1.0, farDim(position, ${TREE_R.toFixed(2)})));
+  }
+`;
+function buildLights(count) {                             /* two counter-wound strings of coloured bulbs */
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count);
+  const u = new Float32Array(count), ph = new Float32Array(count);
+  const bulbHex = [0xffd98a, 0xff4d5e, 0x3ddc84, 0xfff3e0, 0xff8fc7, 0x6ec6ff];
+  for (let i = 0; i < count; i++) {
+    const strand = i % 2, t = Math.floor(i / 2) / (count / 2) + rr(-0.0015, 0.0015);
+    const y = 0.5 + t * (TREE_H - 1.5) + strand * 0.34;
+    const ang = (strand ? -1 : 1) * t * 7 * Math.PI * 2 + strand * 2.1;
+    const R = ribbonRadius(Math.min(y, TREE_H - 0.6)) + 0.13 + gauss() * 0.045;
+    const p = i * 3;
+    pos[p] = Math.cos(ang) * R; pos[p + 1] = y + gauss() * 0.04; pos[p + 2] = Math.sin(ang) * R;
+    colorArr(bulbHex[i % bulbHex.length], col, p, 0.35);
+    size[i] = rr(6.5, 10.5) * CSS_PX;
+    u[i] = t; ph[i] = strand * 0.5 + (i % 6) / 6;
+  }
+  return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aU: [u, 1], aPh: [ph, 1] }, count);
+}
+function buildBaubles() {                                 /* glossy ornaments hanging on the shell */
+  const count = 260;
+  const mat = new THREE.MeshPhysicalMaterial({
+    roughness: 0.14, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.08,
+    envMapIntensity: 1.6, transparent: true, opacity: 0
+  });
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 16), mat, count);
+  const palette = [0xd7263d, 0xffd98a, 0x1e7a46, 0xff8fc7, 0xf4f1ea, 0xc1272d];
+  const m = new THREE.Matrix4(), q = {}, col = new THREE.Color();
+  let placed = 0, guard = 0;
+  while (placed < count && guard++ < count * 30) {
+    conePoint(placed * 13 + guard, q, 0.9);
+    if (q.y < 0.75 || q.y > TREE_H * 0.9) continue;
+    const r = rr(0.075, 0.135);
+    m.makeScale(r, r * 1.08, r);
+    m.setPosition(q.x * 1.015, q.y - 0.07, q.z * 1.015);
+    mesh.setMatrixAt(placed, m);
+    mesh.setColorAt(placed, col.setHex(palette[placed % palette.length]));
+    placed++;
+  }
+  mesh.count = placed;
+  mesh.castShadow = true;
+  mesh.renderOrder = 5;
+  baubleMat = mat;
+  return mesh;
 }
 
 /* ---------- ribbon: continuous glowing band + companion sparks lit along its progress ---------- */
@@ -749,6 +829,244 @@ function buildGlints(n) {
   return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aPh: [ph, 1] }, n);
 }
 
+/* ---------- gift box, realistic solid mesh (same size/beats as the particle gift) ---------- */
+function wrapTexture() {                                  /* colourful christmas print on red paper */
+  const c = document.createElement('canvas'); c.width = c.height = 1024;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 1024, 1024);
+  grad.addColorStop(0, '#d63a3a'); grad.addColorStop(0.5, '#c1272d'); grad.addColorStop(1, '#8f1d23');
+  g.fillStyle = grad; g.fillRect(0, 0, 1024, 1024);
+  const star = (cx, cy, r, fill, alpha) => {
+    g.globalAlpha = alpha; g.fillStyle = fill; g.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = k * Math.PI / 5 - Math.PI / 2, rad = k % 2 ? r * 0.42 : r;
+      const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+      k ? g.lineTo(px, py) : g.moveTo(px, py);
+    }
+    g.closePath(); g.fill();
+  };
+  const flake = (cx, cy, r, alpha) => {
+    g.globalAlpha = alpha; g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.lineCap = 'round';
+    for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI / 3;
+      g.beginPath(); g.moveTo(cx, cy);
+      g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.stroke();
+      for (const f of [0.55, 0.8]) for (const s of [-1, 1]) {
+        const bx = cx + Math.cos(a) * r * f, by = cy + Math.sin(a) * r * f, ba = a + s * 0.7;
+        g.beginPath(); g.moveTo(bx, by);
+        g.lineTo(bx + Math.cos(ba) * r * 0.32, by + Math.sin(ba) * r * 0.32); g.stroke();
+      }
+    }
+  };
+  const holly = (cx, cy, s, rot) => {
+    g.save(); g.translate(cx, cy); g.rotate(rot); g.globalAlpha = 0.95;
+    for (const dir of [-1, 1]) {
+      g.fillStyle = dir < 0 ? '#1e7a46' : '#2e9e5b';
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(dir * s * 0.55, -s * 0.28, dir * s, -s * 0.05);
+      g.quadraticCurveTo(dir * s * 0.55, s * 0.22, 0, s * 0.12);
+      g.closePath(); g.fill();
+    }
+    g.fillStyle = '#e63946';
+    for (const [bx, by] of [[-s * 0.16, s * 0.3], [s * 0.18, s * 0.34], [0, s * 0.48]]) {
+      g.beginPath(); g.arc(bx, by, s * 0.17, 0, 7); g.fill();
+      g.globalAlpha = 0.7; g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(bx - s * 0.05, by - s * 0.05, s * 0.05, 0, 7); g.fill();
+      g.globalAlpha = 0.95; g.fillStyle = '#e63946';
+    }
+    g.restore();
+  };
+  const cell = 1024 / 6;
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) {
+    const cx = x * cell + cell / 2 + ((y % 2) * cell * 0.22 - cell * 0.11), cy = y * cell + cell / 2;
+    const kind = (x + y * 2) % 4;
+    if (kind === 0) star(cx, cy, 34, '#ffd98a', 0.95);
+    else if (kind === 1) flake(cx, cy, 36, 0.85);
+    else if (kind === 2) holly(cx, cy - 8, 52, (x - y) * 0.35);
+    else { star(cx - 26, cy - 18, 17, '#ffe9b8', 0.9); star(cx + 28, cy + 22, 13, '#ffd98a', 0.8); }
+    g.globalAlpha = 0.75; g.fillStyle = '#ffd98a';       /* gold confetti dots */
+    g.beginPath(); g.arc(cx + cell * 0.34, cy - cell * 0.3, 6, 0, 7); g.fill();
+    g.beginPath(); g.arc(cx - cell * 0.36, cy + cell * 0.32, 4.5, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 2600; i++) {                        /* paper grain + glitter */
+    g.globalAlpha = 0.04 + Math.random() * 0.16;
+    g.fillStyle = Math.random() < 0.6 ? '#ffffff' : '#ffd98a';
+    g.beginPath(); g.arc(Math.random() * 1024, Math.random() * 1024, 0.8 + Math.random() * 1.6, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+function ribbonTexture() {                                /* emerald satin, gold pinstripes */
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 64);
+  grad.addColorStop(0, '#14532d'); grad.addColorStop(0.28, '#1e7a46');
+  grad.addColorStop(0.5, '#35a862'); grad.addColorStop(0.72, '#1e7a46'); grad.addColorStop(1, '#14532d');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 64);
+  g.fillStyle = '#ffd98a'; g.fillRect(0, 4, 256, 3); g.fillRect(0, 57, 256, 3);
+  g.globalAlpha = 0.35; g.fillStyle = '#ffffff'; g.fillRect(0, 26, 256, 5); g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+function roundedBoxGeo(w, h, d, r) {                      /* softened paper edges, box UVs kept */
+  const geo = new THREE.BoxGeometry(w, h, d, 7, 7, 7);
+  const pos = geo.attributes.position;
+  const ix = w / 2 - r, iy = h / 2 - r, iz = d / 2 - r;
+  const v = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    q.set(Math.max(-ix, Math.min(ix, v.x)), Math.max(-iy, Math.min(iy, v.y)), Math.max(-iz, Math.min(iz, v.z)));
+    const dir = v.clone().sub(q);
+    if (dir.lengthSq() > 1e-8) v.copy(q).add(dir.normalize().multiplyScalar(r));
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+function ribbonLoopGeo(w, h, band) {                     /* satin strip loop, gathered at the knot end */
+  const seg = 72, pos = [], uv = [], idx = [];
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg * Math.PI * 2;
+    const pinch = Math.abs(Math.sin(t / 2));
+    const cx = -Math.cos(t) * w / 2;
+    const cy = Math.sin(t) * h / 2 * (0.35 + 0.65 * pinch);
+    const cz = Math.sin(2 * t) * 0.04;
+    const bw = band * (0.32 + 0.68 * Math.pow(pinch, 0.6)) / 2;
+    const dx = Math.sin(t) * 0.4, dy = -Math.cos(t) * 0.22, dz = 0.92;
+    const dl = Math.hypot(dx, dy, dz);
+    pos.push(cx - dx / dl * bw, cy - dy / dl * bw, cz - dz / dl * bw);
+    pos.push(cx + dx / dl * bw, cy + dy / dl * bw, cz + dz / dl * bw);
+    uv.push(i / seg * 3, 0, i / seg * 3, 1);
+    if (i < seg) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+function ribbonTailGeo(side, band) {                     /* draped tail with swallowtail notch */
+  const seg = 26, pos = [], uv = [], idx = [];
+  const p0 = [0, 0, 0], p1 = [side * 0.2, 0.03, 0.14], p2 = [side * 0.34, -0.38, 0.2];
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg, mt = 1 - t;
+    const cx = mt * mt * p0[0] + 2 * mt * t * p1[0] + t * t * p2[0];
+    const cy = mt * mt * p0[1] + 2 * mt * t * p1[1] + t * t * p2[1];
+    const cz = mt * mt * p0[2] + 2 * mt * t * p1[2] + t * t * p2[2];
+    const wHalf = band / 2 * (1 - t * 0.18);
+    const notch = i === seg ? 0.085 : 0;                 /* centre pulled back at the tip */
+    pos.push(cx - wHalf * 0.82, cy, cz + wHalf * 0.57);
+    pos.push(cx, cy + notch, cz - notch * 0.4);
+    pos.push(cx + wHalf * 0.82, cy, cz - wHalf * 0.57);
+    uv.push(t * 2.4, 0, t * 2.4, 0.5, t * 2.4, 1);
+    if (i < seg) {
+      const a = i * 3;
+      idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+function buildGiftMesh() {
+  const W = 0.86, H = 0.66, D = 0.86, LH = 0.19, LW = 0.97;
+  const paper = wrapTexture();
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    map: paper, bumpMap: paper, bumpScale: 0.6,
+    roughness: 0.34, metalness: 0,
+    clearcoat: 0.7, clearcoatRoughness: 0.22,           /* laminated wrapping paper sheen */
+    sheen: 0.4, sheenColor: new THREE.Color(0xffb3a0),
+    envMapIntensity: 0.95, transparent: true
+  });
+  const lidMat = bodyMat.clone(); lidMat.roughness = 0.3;
+  const ribbonMat = new THREE.MeshPhysicalMaterial({
+    map: ribbonTexture(), metalness: 0.35, roughness: 0.32,   /* emerald satin ribbon */
+    sheen: 0.9, sheenColor: new THREE.Color(0x7be2a8), sheenRoughness: 0.45,
+    clearcoat: 0.45, clearcoatRoughness: 0.25, envMapIntensity: 1.65,
+    side: THREE.DoubleSide, transparent: true
+  });
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffd98a, metalness: 0.95, roughness: 0.18,
+    clearcoat: 0.6, clearcoatRoughness: 0.15, envMapIntensity: 1.7, transparent: true
+  });
+  const leafMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1e7a46, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.25,
+    envMapIntensity: 1.1, side: THREE.DoubleSide, transparent: true
+  });
+  const berryMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd7263d, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.1,
+    envMapIntensity: 1.4, transparent: true
+  });
+  const gapMat = new THREE.MeshStandardMaterial({ color: 0x4a0f14, roughness: 0.9, transparent: true });
+  giftMats = [bodyMat, lidMat, ribbonMat, goldMat, leafMat, berryMat, gapMat];
+  const root = new THREE.Group();
+  const add = (parent, geo, mat, x, y, z) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
+    parent.add(m); return m;
+  };
+  add(root, roundedBoxGeo(W, H, D, 0.035), bodyMat, 0, H / 2, 0);
+  const rw = 0.17, rt = 0.022;
+  for (const side of [-1, 1]) {                          /* ribbon down the body sides */
+    add(root, roundedBoxGeo(rw, H, rt, 0.008), ribbonMat, 0, H / 2, side * (D / 2 + rt / 2 - 0.004));
+    add(root, roundedBoxGeo(rt, H, rw, 0.008), ribbonMat, side * (W / 2 + rt / 2 - 0.004), H / 2, 0);
+  }
+  add(root, new THREE.BoxGeometry(LW - 0.03, 0.03, LW - 0.03), gapMat, 0, H + 0.008, 0);  /* lid shadow gap */
+  const lid = new THREE.Group();                         /* lid + top bands + bow lift together */
+  add(lid, roundedBoxGeo(LW, LH, LW, 0.03), lidMat, 0, H + LH / 2, 0);
+  for (const side of [-1, 1]) {                          /* gold trim along the lid rim */
+    add(lid, new THREE.BoxGeometry(LW + 0.004, 0.016, 0.012), goldMat, 0, H + 0.028, side * (LW / 2 + 0.002));
+    add(lid, new THREE.BoxGeometry(0.012, 0.016, LW + 0.004), goldMat, side * (LW / 2 + 0.002), H + 0.028, 0);
+  }
+  add(lid, roundedBoxGeo(rw, rt, LW + 0.02, 0.008), ribbonMat, 0, H + LH + rt / 2 - 0.004, 0);
+  add(lid, roundedBoxGeo(LW + 0.02, rt, rw, 0.008), ribbonMat, 0, H + LH + rt / 2 - 0.004, 0);
+  for (const side of [-1, 1]) {
+    add(lid, roundedBoxGeo(rw, LH, rt, 0.008), ribbonMat, 0, H + LH / 2, side * (LW / 2 + rt / 2 - 0.004));
+    add(lid, roundedBoxGeo(rt, LH, rw, 0.008), ribbonMat, side * (LW / 2 + rt / 2 - 0.004), H + LH / 2, 0);
+  }
+  const bowY = H + LH + rt;
+  for (const side of [-1, 1]) {                          /* satin bow: loops + draped tails */
+    const loop = add(lid, ribbonLoopGeo(0.46, 0.3, 0.155), ribbonMat, side * 0.2, bowY + 0.1, 0);
+    loop.rotation.set(-0.32, side > 0 ? Math.PI : 0, side * 0.38);
+    const tail = add(lid, ribbonTailGeo(side, 0.145), ribbonMat, side * 0.03, bowY + 0.03, 0.1);
+    tail.rotation.y = side * 0.25;
+  }
+  const knot = add(lid, roundedBoxGeo(0.14, 0.095, 0.15, 0.035), ribbonMat, 0, bowY + 0.055, 0);
+  knot.rotation.y = 0.2;
+  { /* holly sprig + gold bell tucked at the knot */
+    const leafShape = new THREE.Shape();
+    leafShape.moveTo(0, 0);
+    leafShape.quadraticCurveTo(0.07, 0.05, 0.02, 0.19);
+    leafShape.quadraticCurveTo(-0.05, 0.06, 0, 0);
+    const leafGeo = new THREE.ShapeGeometry(leafShape, 10);
+    for (const [rz, ry, ox] of [[-0.85, 0.4, -0.09], [0.95, -0.5, 0.1], [0.15, 2.6, 0.0]]) {
+      const leaf = add(lid, leafGeo, leafMat, ox, bowY + 0.045, 0.1);
+      leaf.rotation.set(-0.9, ry, rz);
+    }
+    for (const [bx, by, bz] of [[-0.045, 0.075, 0.13], [0.05, 0.06, 0.135], [0.0, 0.11, 0.12]]) {
+      add(lid, new THREE.SphereGeometry(0.032, 20, 16), berryMat, bx, bowY + by, bz);
+    }
+    const bell = add(lid, new THREE.SphereGeometry(0.05, 24, 18), goldMat, 0.13, bowY - 0.015, 0.17);
+    bell.scale.set(1, 0.92, 1);
+    add(lid, new THREE.TorusGeometry(0.02, 0.007, 10, 20), goldMat, 0.13, bowY + 0.038, 0.17);
+  }
+  root.add(lid);
+  giftLidMesh = lid;
+  return root;
+}
+
 /* ---------- gift box: faces, ribbons and bow in particles ---------- */
 const GIFT_VS = `
   attribute float aLid; uniform float uLid; uniform float uConv; uniform vec3 uConvTo; uniform float uGiftA;
@@ -794,95 +1112,6 @@ function buildGift(count) {
   return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aLid: [lid, 1] }, n);
 }
 
-
-/* ---------- gift box, realistic solid mesh (same size/beats as the particle gift) ---------- */
-function wrapTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 512, 512);
-  grad.addColorStop(0, '#d63a3a'); grad.addColorStop(0.55, '#c1272d'); grad.addColorStop(1, '#961e24');
-  g.fillStyle = grad; g.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {          /* gold stars + dots */
-    const cx = x * 64 + ((y % 2) * 32) + 16, cy = y * 64 + 32;
-    g.fillStyle = '#ffd98a';
-    if ((x + y) % 2) {
-      g.globalAlpha = 0.85;
-      g.beginPath();
-      for (let k = 0; k < 10; k++) {
-        const a = k * Math.PI / 5 - Math.PI / 2, r = k % 2 ? 5 : 12;
-        const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
-        k ? g.lineTo(px, py) : g.moveTo(px, py);
-      }
-      g.closePath(); g.fill();
-    } else {
-      g.globalAlpha = 0.55;
-      g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill();
-    }
-  }
-  for (let i = 0; i < 200; i++) {                                     /* faint paper sparkle */
-    g.globalAlpha = 0.12 + Math.random() * 0.3; g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 1.8, 0, 7); g.fill();
-  }
-  g.globalAlpha = 1;
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-function buildGiftMesh() {
-  const W = 0.86, H = 0.66, D = 0.86, LH = 0.19, LW = 0.96;
-  const paper = wrapTexture();
-  const bodyMat = new THREE.MeshPhysicalMaterial({
-    map: paper, roughness: 0.42, metalness: 0,
-    clearcoat: 0.85, clearcoatRoughness: 0.28,          /* laminated wrapping paper sheen */
-    sheen: 0.5, sheenColor: new THREE.Color(0xffb3a0),
-    envMapIntensity: 0.85, transparent: true
-  });
-  const lidMat = bodyMat.clone(); lidMat.roughness = 0.36;
-  const ribbonMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1e7a46, metalness: 0.75, roughness: 0.28,  /* emerald satin ribbon */
-    clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 1.5, transparent: true
-  });
-  const goldMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffd98a, metalness: 0.95, roughness: 0.2,
-    clearcoat: 0.6, clearcoatRoughness: 0.18, envMapIntensity: 1.6, transparent: true
-  });
-  giftMats = [bodyMat, lidMat, ribbonMat, goldMat];
-  const root = new THREE.Group();
-  const add = (parent, geo, mat, x, y, z) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
-    parent.add(m); return m;
-  };
-  add(root, new THREE.BoxGeometry(W, H, D), bodyMat, 0, H / 2, 0);
-  const rw = 0.15, rt = 0.02;
-  for (const side of [-1, 1]) {                          /* ribbon down the body sides */
-    add(root, new THREE.BoxGeometry(rw, H, rt), ribbonMat, 0, H / 2, side * (D / 2 + rt / 2));
-    add(root, new THREE.BoxGeometry(rt, H, rw), ribbonMat, side * (W / 2 + rt / 2), H / 2, 0);
-  }
-  const lid = new THREE.Group();                         /* lid + top bands + bow lift together */
-  add(lid, new THREE.BoxGeometry(LW, LH, LW), lidMat, 0, H + LH / 2, 0);
-  add(lid, new THREE.BoxGeometry(rw, rt, LW + 0.02), ribbonMat, 0, H + LH + rt / 2, 0);
-  add(lid, new THREE.BoxGeometry(LW + 0.02, rt, rw), ribbonMat, 0, H + LH + rt / 2, 0);
-  for (const side of [-1, 1]) {
-    add(lid, new THREE.BoxGeometry(rw, LH, rt), ribbonMat, 0, H + LH / 2, side * (LW / 2 + rt / 2));
-    add(lid, new THREE.BoxGeometry(rt, LH, rw), ribbonMat, side * (LW / 2 + rt / 2), H + LH / 2, 0);
-  }
-  const bowY = H + LH + rt;
-  for (const side of [-1, 1]) {                          /* bow loops + tails */
-    const loop = add(lid, new THREE.TorusGeometry(0.15, 0.048, 20, 48), ribbonMat, side * 0.15, bowY + 0.07, 0);
-    loop.scale.set(1.25, 0.62, 0.55);
-    loop.rotation.set(0.25, side * 0.5, side * 0.42);
-    const tail = add(lid, new THREE.BoxGeometry(rw * 0.82, 0.3, rt), ribbonMat, side * 0.12, bowY - 0.1, 0.05);
-    tail.rotation.set(0.5, 0, side * 0.55);
-  }
-  const knot = add(lid, new THREE.SphereGeometry(0.068, 24, 18), goldMat, 0, bowY + 0.045, 0);
-  knot.scale.set(1.15, 0.8, 0.9);
-  root.add(lid);
-  giftLidMesh = lid;
-  return root;
-}
 
 /* ---------- snow + stars (camera space, so they always fill the viewport) ---------- */
 const SNOW_VS = `
@@ -1167,12 +1396,12 @@ const CAM = [ /* t, position, look-at — keyed to the reference video */
   [0.9,  [0, 1.6, 9.0],    [0, 0.8, 0]],
   [1.55, [0.3, 4.4, 9.8],  [-0.5, 2.1, 0]],
   [2.2,  [0, 6.2, 12.4],   [0, 4.1, 0]],
-  [2.85, [0, 8.8, 10.6],   [0, 6.9, 0]],
-  [3.2,  [0, 9.8, 10.2],   [0, 7.1, 0]],
-  [3.9,  [0, 7.2, 11.0],   [0, 4.0, 0]],
-  [4.55, [0.3, 5.5, 13.0], [0.4, 2.8, 0]],
-  [5.15, [0.5, 3.6, 16.0], [0.5, 3.5, 0]],
-  [99,   [0.5, 3.6, 16.0], [0.5, 3.5, 0]]
+  [2.85, [0, 10.2, 11.2],  [0, 8.2, 0]],
+  [3.2,  [0, 11.2, 10.8],  [0, 8.4, 0]],
+  [3.9,  [0, 8.4, 11.8],   [0, 4.8, 0]],
+  [4.55, [0.3, 6.4, 13.8], [0.4, 3.4, 0]],
+  [5.15, [0.5, 4.2, 16.6], [0.5, 4.1, 0]],
+  [99,   [0.5, 4.2, 16.6], [0.5, 4.1, 0]]
 ];
 function catmull(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
@@ -1222,7 +1451,7 @@ function placeScene(T, now) {
   /* gift: breathing, slow turn; shrinks to a small keepsake at the tree base later */
   const breathe = reduced ? 1 : 1 + 0.03 * Math.sin(now * 3.2);
   const late = T > 5;
-  giftGroup.scale.setScalar(late ? 0.78 : breathe);
+  giftGroup.scale.setScalar(late ? 0.85 : breathe * 1.14);
   giftGroup.rotation.y = late ? -0.5 : -0.55 + T * 0.35;
   giftGroup.position.set(late ? 0.85 : 0, 0, late ? TREE_R * 0.94 : 0.2);   /* late: gift under the tree, front-right of the trunk */
   giftGroup.visible = T < 1.45 || T > 5.5;
@@ -1267,6 +1496,10 @@ function placeScene(T, now) {
   heartHalo.material.opacity = hfx * 0.42; heartFlare.material.opacity = hfx * (0.55 + (reduced ? 0 : 0.25 * Math.sin(now * 2.3)));
   heartHalo.visible = heartFlare.visible = hfx > 0.002;
   ribbon.visible = T >= B.ribbon - 0.05;
+  trunk.visible = T >= 4.4;
+  lightString.visible = T >= 5.6;
+  baubles.visible = T >= 5.8;
+  if (baubleMat) baubleMat.opacity = ease(5.8, 7.4, T);
   glints.visible = T >= TA + 1.5;
   tree.visible = T >= B.burst;
   haze.visible = T >= 6.5;
@@ -1294,13 +1527,13 @@ function updateSnow(dt) {
    (edge shell 1.6x denser). Compact (portrait / small screens) = TREE_DUST * 2/3 = 48,000.
    Auto-degrade draws a prefix of the (randomly ordered) buffer: x0.7, then x0.5 with DPR <= 1.25.
    Whole scene incl. CPU fx/sparks stays under 100,000 points (see __xmas.counts().total). */
-const TREE_DUST = 150000, COMPACT_SCALE = 0.72;
+const TREE_DUST = 260000, COMPACT_SCALE = 0.66;
 const CPU_POINTS = 3000 + 800 + 1100 + 64 + 1400; /* FX_TRAIL + FX_SPARKLE + FX_RING + FX_STARS + SPARK_MAX */
 function countsFor(W, H) {
   const small = Math.min(W, H) < 520;
   const portrait = W / H < 1;
-  if (portrait || small) return { mode: 'compact', tree: Math.round(TREE_DUST * COMPACT_SCALE), glints: 1500, ribbon: 10000 + RIBBON_SPARKS, heart: 2000, ground: 3000, haze: 180, gift: 1400, snow: 3400, stars: 1600 };
-  return { mode: 'full', tree: TREE_DUST, glints: 2000, ribbon: 14000 + RIBBON_SPARKS, heart: 2600, ground: 4000, haze: 240, gift: 1600, snow: 4400, stars: 2200 };
+  if (portrait || small) return { mode: 'compact', tree: Math.round(TREE_DUST * COMPACT_SCALE), glints: 2400, ribbon: 14000 + RIBBON_SPARKS, heart: 2800, ground: 4200, haze: 260, gift: 1400, snow: 3400, stars: 1600 };
+  return { mode: 'full', tree: TREE_DUST, glints: 3200, ribbon: 20000 + RIBBON_SPARKS, heart: 3600, ground: 6000, haze: 360, gift: 1600, snow: 4400, stars: 2200 };
 }
 const DEGRADE = [1, 0.7, 0.5];
 const degrade = { level: 0, frames: 0, since: 0, slow: 0 };
@@ -1442,7 +1675,7 @@ function init() {
   giftMesh = buildGiftMesh();
   giftGroup.add(giftMesh);
   { /* soft light pool under the tree, grounds the volume */
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5),
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(13.5, 13.5),
       new THREE.MeshBasicMaterial({ map: tex, color: 0xff8fc7, transparent: true, opacity: 0.16,
         depthWrite: false, blending: THREE.AdditiveBlending }));
     pool.rotation.x = -Math.PI / 2;
@@ -1459,6 +1692,12 @@ function init() {
   heart = points(HEART_VS, {}, heartGroup, 5, tex, DUST_FS);
   heart.position.set(0, 0, 0);
   glints = points(GLINT_VS, {}, treeGroup, 6, starTex);
+  trunk = points(TRUNK_VS, {}, treeGroup, 2, tex, DUST_FS);
+  swapGeometry(trunk, buildTrunk(3200));
+  lightString = points(LIGHTS_VS, {}, treeGroup, 5, tex, DUST_FS);
+  swapGeometry(lightString, buildLights(3400));
+  baubles = buildBaubles();
+  treeGroup.add(baubles);
   gift = points(GIFT_VS, {}, giftGroup, 3);
   fx = cpuCloud(FX_TRAIL + FX_SPARKLE + FX_RING, 6); scene.add(fx.pts);
   fxStars = cpuCloud(FX_STARS, 6, starTex); scene.add(fxStars.pts);
