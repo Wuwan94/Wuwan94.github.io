@@ -345,7 +345,7 @@ let tex, starTex, uniforms;
 let tree, haze, ribbon, ground, heart, glints, gift, snow, stars, fx, fxStars, sparks;
 let orbGlow, orbCore, orbStreak, giftFlash, heartHalo, heartFlare;
 let giftMesh, giftLidMesh, giftMats = [];
-let fireworks, backSnow, trunk, lightString;
+let fireworks, backSnow, trunk;
 let reduced = false; /* always play the story (many Android phones report reduced motion) */
 let mode = '';
 let startAt = 0, lastNow = 0, rafId = 0, running = false;
@@ -622,7 +622,7 @@ function buildHaze(count) {
   return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1] }, count);
 }
 
-/* ---------- trunk and light strings: the dressed pine ---------- */
+/* ---------- trunk: the dressed pine ---------- */
 const TRUNK_VS = `
   void main() {
     float on = sat((uT - 4.4) / 1.6);
@@ -640,33 +640,6 @@ function buildTrunk(count) {
     size[i] = rr(0.5, 1.05) * CSS_PX * 1.6;
   }
   return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1] }, count);
-}
-const LIGHTS_VS = `
-  attribute float aU; attribute float aPh;
-  void main() {
-    float on = sat((uT - 5.6) / 1.5);
-    float chase = 0.68 + 0.62 * pow(0.5 + 0.5 * sin(uTime * 2.7 - aU * 46.0 + aPh * 6.2831), 3.0);
-    float breathe = 0.85 + 0.15 * sin(uTime * 3.1 + aPh * 40.0);
-    emit(position, aColor, aSize * (0.85 + 0.3 * chase),
-      on * chase * breathe * mix(0.3, 1.0, farDim(position, ${TREE_R.toFixed(2)})));
-  }
-`;
-function buildLights(count) {                             /* two counter-wound strings of coloured bulbs */
-  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count);
-  const u = new Float32Array(count), ph = new Float32Array(count);
-  const bulbHex = [0xffd98a, 0xff4d5e, 0x3ddc84, 0xfff3e0, 0xff8fc7, 0x6ec6ff];
-  for (let i = 0; i < count; i++) {
-    const strand = i % 2, t = Math.floor(i / 2) / (count / 2) + rr(-0.0015, 0.0015);
-    const y = 0.5 + t * (TREE_H - 1.5) + strand * 0.34;
-    const ang = (strand ? -1 : 1) * t * 7 * Math.PI * 2 + strand * 2.1;
-    const R = ribbonRadius(Math.min(y, TREE_H - 0.6)) + 0.13 + gauss() * 0.045;
-    const p = i * 3;
-    pos[p] = Math.cos(ang) * R; pos[p + 1] = y + gauss() * 0.04; pos[p + 2] = Math.sin(ang) * R;
-    colorArr(bulbHex[i % bulbHex.length], col, p, 0.35);
-    size[i] = rr(6.5, 10.5) * CSS_PX;
-    u[i] = t; ph[i] = strand * 0.5 + (i % 6) / 6;
-  }
-  return geometry({ position: [pos, 3], aColor: [col, 3], aSize: [size, 1], aU: [u, 1], aPh: [ph, 1] }, count);
 }
 
 /* ---------- ribbon: continuous glowing band + companion sparks lit along its progress ---------- */
@@ -1471,7 +1444,6 @@ function placeScene(T, now) {
   heartHalo.visible = heartFlare.visible = hfx > 0.002;
   ribbon.visible = T >= B.ribbon - 0.05;
   trunk.visible = T >= 4.4;
-  lightString.visible = T >= 5.6;
 
   glints.visible = T >= TA + 1.5;
   tree.visible = T >= B.burst;
@@ -1667,8 +1639,7 @@ function init() {
   glints = points(GLINT_VS, {}, treeGroup, 6, starTex);
   trunk = points(TRUNK_VS, {}, treeGroup, 2, tex, DUST_FS);
   swapGeometry(trunk, buildTrunk(3200));
-  lightString = points(LIGHTS_VS, {}, treeGroup, 5, tex, DUST_FS);
-  swapGeometry(lightString, buildLights(3400));
+
 
   gift = points(GIFT_VS, {}, giftGroup, 3);
   fx = cpuCloud(FX_TRAIL + FX_SPARKLE + FX_RING, 6); scene.add(fx.pts);
