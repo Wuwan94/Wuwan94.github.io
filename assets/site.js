@@ -162,7 +162,7 @@
 
   const landmarks = [
     { id: 'home', x: 330, y: 305, glyph: '屋', name: '雾晚的小屋', kind: 'box', roof: '#e2574c', title: '雾晚的小屋', copy: '你好，我是雾晚，一名开发者，也是终身学习者。这座小岛就是我的关于页——开车逛一圈，六个地方，六件我正在做的事。「好奇心会带我们走得更远。」', link: null },
-    { id: 'workshop', x: 435, y: 155, glyph: '工', name: 'wanBox 工坊', kind: 'box', roof: '#007bff', title: 'wanBox 工坊', copy: 'wanBox for Android 在这里打磨：基于 sing-box 核心的客户端加 Root 模块，瘦身到 26MB 以内，一个版本一个版本往前推。', link: { href: '#/projects', label: '去项目页看看 →' } },
+    { id: 'workshop', x: 435, y: 155, glyph: '工', name: 'wanBox 工坊', kind: 'box', roof: '#007bff', title: 'wanBox 工坊', copy: 'wanBox for Android 在这里打磨：基于 sing-box 核心的客户端加 Root 模块，瘦身到 30MB 以内，一个版本一个版本往前推。', link: { href: '#/projects', label: '去项目页看看 →' } },
     { id: 'tower', x: 700, y: 185, glyph: '塔', name: '汉字塔防', kind: 'tower', roof: '#8a5cff', title: '汉字塔防', copy: '《汉字塔防》是我做的文字塔防小游戏，已经上架 TapTap，点开就能玩。', link: { href: 'https://www.taptap.cn/app/1019120', label: '去 TapTap 看看 ↗' } },
     { id: 'lighthouse', x: 872, y: 300, glyph: '灯', name: '电报灯塔', kind: 'lighthouse', roof: '#f2b44c', title: '电报灯塔', copy: '想找我聊天，来 Telegram：@wanwuyy。技术、合作，或者交换最近学到的新东西，都欢迎。', link: { href: 'https://t.me/wanwuyy?direct', label: '去 Telegram ↗' } },
     { id: 'konbini', x: 745, y: 415, glyph: '店', name: '雨夜便利店', kind: 'box', roof: '#00b39a', title: '雨夜便利店街角', copy: '一个能拖动旋转的 3D 小场景：下雨的夜里，街角便利店的灯还亮着。', link: { href: '/konbini/', label: '进店里坐坐 →' } },
